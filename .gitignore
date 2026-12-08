@@ -224,6 +224,11 @@ __marimo__/
 
 # macOS system files
 .DS_Store
+
 # pixi environments
 .pixi/*
 !.pixi/config.toml
+
+# Raw datasets downloaded from the Department for Transport - ignored since the files are too large
+data/raw/*.csv
+data/raw/*.xlsx
