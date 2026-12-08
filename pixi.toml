@@ -1,0 +1,33 @@
+# Project metadata and supported operating systems
+[workspace]
+channels = ["conda-forge"]
+name = "uk-road-safety-prediction"
+platforms = ["osx-arm64", "osx-64", "linux-64", "win-64"]
+version = "0.1.0"
+
+# Reproducible commands for common project workflows
+[tasks]
+test = "pytest"
+train = "python model_training.py"
+
+# Python interpreter and external package dependencies
+[dependencies]
+python = "3.13.*"
+numpy = "*"
+pandas = "*"
+pyarrow = "*"
+matplotlib = "*"
+seaborn = "*"
+scikit-learn = "*"
+lightgbm = "*"
+scipy = "*"
+ipykernel = "*"
+pytest = "*"
+pre-commit = "*"
+flake8 = "*"
+mypy = "*"
+setuptools = "*"
+
+# Editable installation of the local Python package
+[pypi-dependencies]
+road_safety = { path = ".", editable = true }

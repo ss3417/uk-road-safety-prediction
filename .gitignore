@@ -224,3 +224,6 @@ __marimo__/
 
 # macOS system files
 .DS_Store
+# pixi environments
+.pixi/*
+!.pixi/config.toml
