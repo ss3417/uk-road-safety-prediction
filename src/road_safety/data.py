@@ -55,6 +55,7 @@ DATA_CHECKSUMS = {
     ),
 }
 
+
 def verify_checksum(
     file_path: Path,
     expected_checksum: str,
@@ -89,6 +90,7 @@ def verify_checksum(
             "The file differs from the original dataset. "
             "See the README for data acquisition instructions."
         )
+
 
 def download_data(
     data_dir: Path = RAW_DATA_DIR,
@@ -156,11 +158,8 @@ def download_data(
             temp_path.unlink(missing_ok=True)
             raise
 
-            raise OSError(
-                f"Failed to download {filename}."
-            ) from exc
-
         print(f"Successfully downloaded {filename}.")
+
 
 def load_data(
     data_dir: Path = RAW_DATA_DIR,

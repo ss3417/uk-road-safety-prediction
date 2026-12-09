@@ -200,6 +200,7 @@ uk-road-safety-prediction/
 ├── pixi.lock
 ├── pyproject.toml
 ├── .pre-commit-config.yaml
+├── .gitattributes
 ├── .gitignore
 └── README.md
 ```
@@ -248,5 +249,37 @@ Run the test suite using:
 
 ```bash
 pixi run test
+
+## Code Quality and Pre-commit Hooks
+
+This project uses automated code quality checks to maintain
+consistent coding standards and improve reliability.
+
+- Flake8: checks Python formatting and common programming errors.
+- mypy: performs static type checking.
+- pytest: verifies the functional correctness of the code.
+
+To install the Git pre-commit hooks:
+
+```bash
+pixi run pre-commit install
 ```
 
+To run the configured hooks across all tracked files:
+
+```bash
+pixi run pre-commit run --all-files
+```
+
+To execute the unit test suite (can be done since pytest is saved as test in pixi.toml):
+
+```bash
+pixi run test
+```
+
+Flake8 and mypy are automatically executed before each relevant
+Git commit. If either check fails, the commit is blocked until
+the identified issues are resolved.
+
+The hook versions are pinned in `.pre-commit-config.yaml`
+to support reproducibility.

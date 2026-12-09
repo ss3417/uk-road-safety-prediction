@@ -9,6 +9,7 @@ import pytest
 
 from road_safety import data
 
+
 @pytest.fixture
 def sample_data(
     tmp_path: Path,
@@ -41,6 +42,7 @@ def sample_data(
 
     return tmp_path
 
+
 def test_load_data(sample_data: Path) -> None:
     """Test that all three raw datasets are loaded correctly."""
     datasets = data.load_data(sample_data)
@@ -51,6 +53,7 @@ def test_load_data(sample_data: Path) -> None:
         assert isinstance(df, pd.DataFrame)
         assert df.shape == (3, 3)
         assert df["example_value"].tolist() == [10, 20, 30]
+
 
 def test_load_data_preserves_identifiers(
     sample_data: Path,
@@ -69,6 +72,7 @@ def test_load_data_preserves_identifiers(
             "0001", "0002", "0003"
         ]
 
+
 @pytest.mark.parametrize("filename", list(data.DATA_FILES.values()))
 def test_load_data_missing_file(
     sample_data: Path,
@@ -79,6 +83,7 @@ def test_load_data_missing_file(
 
     with pytest.raises(FileNotFoundError, match=filename):
         data.load_data(sample_data)
+
 
 @pytest.mark.parametrize("filename", list(data.DATA_FILES.values()))
 def test_load_data_modified_file(
@@ -95,6 +100,7 @@ def test_load_data_modified_file(
     with pytest.raises(ValueError, match="Checksum mismatch"):
         data.load_data(sample_data)
 
+
 def test_verify_checksum_valid(tmp_path: Path) -> None:
     """Test that a valid checksum is accepted."""
     file_path = tmp_path / "example.csv"
@@ -104,9 +110,8 @@ def test_verify_checksum_valid(tmp_path: Path) -> None:
 
     expected_checksum = hashlib.sha256(content).hexdigest()
 
-    assert data.verify_checksum(
-        file_path, expected_checksum
-    ) is None
+    data.verify_checksum(file_path, expected_checksum)
+
 
 def test_verify_checksum_invalid(tmp_path: Path) -> None:
     """Test that an invalid checksum raises ValueError."""
@@ -121,6 +126,7 @@ def test_verify_checksum_invalid(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="Checksum mismatch"):
         data.verify_checksum(file_path, expected_checksum)
 
+
 def test_download_data_skips_existing(
     sample_data: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -133,6 +139,7 @@ def test_download_data_skips_existing(
     monkeypatch.setattr(data, "urlopen", unexpected_download)
 
     data.download_data(sample_data)
+
 
 def test_download_data_success(
     tmp_path: Path,
@@ -162,6 +169,7 @@ def test_download_data_success(
 
     assert not list(tmp_path.glob("*.part"))
 
+
 def test_download_data_overwrite(
     sample_data: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -186,6 +194,7 @@ def test_download_data_overwrite(
 
     for filename in data.DATA_FILES.values():
         assert (sample_data / filename).read_bytes() == content
+
 
 def test_download_data_failure(
     tmp_path: Path,
@@ -212,6 +221,7 @@ def test_download_data_failure(
 
     assert not list(tmp_path.iterdir())
 
+
 def test_download_data_invalid_checksum(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -228,4 +238,3 @@ def test_download_data_invalid_checksum(
         data.download_data(tmp_path)
 
     assert not list(tmp_path.iterdir())
-
