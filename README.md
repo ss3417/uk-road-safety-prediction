@@ -2,29 +2,24 @@
 
 ## Project overview
 
-This project investigates whether road, environmental, temporal
-and vehicle characteristics can predict the severity of
-police-reported road collisions in Great Britain.
+This project investigates whether observable road, environmental and temporal characteristics can predict the severity of recorded personal injury collisions in Great Britain.
 
-The analysis uses publicly available STATS19 road safety data
-published by the UK Department for Transport (DfT), covering
-the period 2021–2025.
+The analysis uses publicly available STATS19 road safety data published by the UK Department for Transport (DfT), covering the period 2021–2025.
 
 ## Research question
 
-To what extent can road, environmental, temporal and vehicle
-characteristics predict whether a police-reported road
-collision results in serious or fatal injuries in Great Britain?
+To what extent can observable road, environmental and temporal characteristics predict the severity of road collisions in Great Britain, and what insights can these predictions provide for road safety policy?
 
-The prediction problem is formulated as a binary
-classification task:
+The prediction problem is formulated as a binary classification task:
 
 - 0: Slight collision.
 - 1: Serious or fatal collision.
 
-The project aims to compare the predictive performance and
-interpretability of a Generalised Linear Model (GLM) and a
-Light Gradient Boosting Machine (LightGBM).
+The project aims to compare the predictive performance and interpretability of a Generalised Linear Model (GLM) and a Light Gradient Boosting Machine (LightGBM).
+
+The analysis is conditional on a recorded personal injury collision occurring. It does not estimate the unconditional probability of a collision or establish causal relationships between predictors and collision severity.
+
+## Getting started
 
 ### 1. Environment setup
 
@@ -65,14 +60,17 @@ Existing valid files are preserved by default.
 pixi run test
 ```
 
-### 4. Exploratory data analysis
+### 4. Exploratory data analysis and data preparation
 
 Open `notebooks/eda_cleaning.ipynb` in VS Code.
 
-Select the Python interpreter associated with the project's
-Pixi environment as the Jupyter kernel.
+Select the Python interpreter associated with the project's Pixi environment as the Jupyter kernel.
 
-Run the notebook cells sequentially.
+Restart the kernel and run all notebook cells sequentially.
+
+This reproduces the exploratory analysis, applies the data cleaning procedures and generates `data/prepared.parquet`.
+
+The prepared dataset is validated by comparing the cleaned DataFrame with the reloaded Parquet file.
 
 ## Data
 
@@ -103,7 +101,11 @@ injured or killed in each collision.
 The datasets are linked through the `collision_index`
 identifier.
 
-The intended unit of analysis is an individual collision.
+The unit of analysis is an individual collision.
+
+All three datasets were acquired and investigated during the initial exploratory analysis. Following iterative refinement of the research question, the final prediction problem uses only collision-level predictors.
+
+Vehicle and casualty characteristics are excluded from the prepared modelling dataset to maintain the focus on observable road, environmental and temporal characteristics and reduce the risk of incorporating information arising from the collision itself.
 
 ### Manual data acquisition
 
@@ -170,12 +172,65 @@ Exact reproduction requires the original 2021–2025 dataset
 snapshot. Checksum verification detects changes but does not
 recover previous dataset versions.
 
+## Exploratory Data Analysis and Data Preparation
+
+Exploratory data analysis is conducted in `notebooks/eda_cleaning.ipynb`.
+
+The notebook documents the iterative development of the prediction problem, including:
+
+- Initial data exploration and relational integrity checks.
+- Investigation of missing values, duplicate observations and invalid measurements.
+- Analysis of the target distribution and class imbalance.
+- Temporal, geographical, univariate and multivariate analysis.
+- Investigation of reporting-related information and potential target leakage.
+- Feature selection and justification of data cleaning decisions.
+
+### Reproducing the prepared dataset
+
+1. Install the project environment using Pixi.
+2. Obtain the original datasets following the data acquisition instructions above.
+3. Open `notebooks/eda_cleaning.ipynb`.
+4. Select the Python kernel associated with the project's Pixi environment.
+5. Restart the kernel and run all cells sequentially.
+
+The notebook generates `data/prepared.parquet` using the reusable cleaning and saving functions implemented in `src/road_safety/preprocessing.py`.
+
+### Prepared dataset
+
+| Property | Description |
+|---|---|
+| Original collision observations | 513,801 |
+| Prepared collision observations | 513,745 |
+| Removed observations | 56 |
+| Retained predictors | 9 |
+| Total variables | 11 |
+| Target | `serious_or_fatal` |
+| Positive class | Serious or fatal collision |
+| Negative class | Slight collision |
+| Positive class proportion | 24.20% |
+| Explicit missing values | 0 |
+| File format | Apache Parquet |
+
+Recognised categorical codes representing missing, unknown or structurally distinct observations are preserved.
+
+The prepared dataset contains the cleaned predictors before model-specific feature engineering. Feature transformations are performed separately within the modelling workflow.
+
+A complete description of the prepared variables, categorical codes, cleaning decisions and dataset limitations is provided in [`data/prepared_data_guide.md`](data/prepared_data_guide.md).
+
+### Data validation
+
+The preprocessing implementation validates the required schema, collision identifiers, geographical coordinates, severity codes, temporal values and categorical codes.
+
+Parquet round-trip validation confirms that saving and reloading the prepared dataset preserves its values, schema and data types.
+
 ## Project structure
 
 ```text
 uk-road-safety-prediction/
 ├── data/
-│   └── raw/
+│   ├── raw/
+│   ├── prepared.parquet
+│   └── prepared_data_guide.md
 ├── figures/
 ├── notebooks/
 │   └── eda_cleaning.ipynb
@@ -227,8 +282,17 @@ using `pyproject.toml`.
 
 ## Testing
 
-Unit tests are located in the `tests/` directory and are
-implemented using pytest.
+Unit tests are located in the `tests/` directory and are implemented using pytest.
+
+The test suite currently contains 60 passing test cases.
+
+| Module | Test cases |
+|---|---:|
+| Data loading | 15 |
+| Data preprocessing | 45 |
+| Total | 60 |
+
+### Data loading tests
 
 The data module tests cover:
 
@@ -241,23 +305,40 @@ The data module tests cover:
 - Preservation of existing files.
 - Removal of incomplete or invalid downloads.
 
-Synthetic datasets and simulated network responses are used
-to ensure that the data module tests are independent of the
-original datasets and internet availability.
+### Data preprocessing tests
 
-Run the test suite using:
+The preprocessing module tests cover:
+
+- Required columns and output schema.
+- Binary target construction.
+- Filtering of invalid observations.
+- Validation of geographical coordinates.
+- Validation of collision severity codes.
+- Temporal conversion and validation.
+- Validation and preservation of recognised categorical codes.
+- Missing and duplicate collision identifiers.
+- Preservation of identifier formatting.
+- Input DataFrame immutability.
+
+Synthetic datasets, temporary files and simulated network responses are used to ensure that the test suite is independent of the original datasets and internet availability.
+
+Run the complete test suite using:
 
 ```bash
 pixi run test
+```
 
 ## Code Quality and Pre-commit Hooks
 
-This project uses automated code quality checks to maintain
-consistent coding standards and improve reliability.
+This project uses automated code quality checks to maintain consistent coding standards and improve reliability.
 
-- Flake8: checks Python formatting and common programming errors.
-- mypy: performs static type checking.
-- pytest: verifies the functional correctness of the code.
+- **Flake8:** checks Python formatting and common programming errors.
+- **mypy:** performs static type checking.
+- **pytest:** tests the functional behaviour of the implementation.
+
+The codebase uses modular functions, type annotations and docstrings to improve readability, maintainability and reproducibility.
+
+### Installing pre-commit hooks
 
 To install the Git pre-commit hooks:
 
@@ -265,21 +346,16 @@ To install the Git pre-commit hooks:
 pixi run pre-commit install
 ```
 
+### Running code quality checks
+
 To run the configured hooks across all tracked files:
 
 ```bash
 pixi run pre-commit run --all-files
 ```
 
-To execute the unit test suite (can be done since pytest is saved as test in pixi.toml):
+Flake8 and mypy are automatically executed before each relevant Git commit once the hooks have been installed. If either check fails, the commit is blocked until the identified issues are resolved.
 
-```bash
-pixi run test
-```
+The hook versions are pinned in `.pre-commit-config.yaml` to support reproducibility.
 
-Flake8 and mypy are automatically executed before each relevant
-Git commit. If either check fails, the commit is blocked until
-the identified issues are resolved.
-
-The hook versions are pinned in `.pre-commit-config.yaml`
-to support reproducibility.
+Unit tests are executed separately using the Pixi test task described in the Testing section.

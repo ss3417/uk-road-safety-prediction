@@ -40,6 +40,7 @@ DATA_URLS = {
 }
 
 # SHA-256 checksums of the original 2021–2025 datasets.
+# Used to detect changes to the original raw data files.
 DATA_CHECKSUMS = {
     "collisions": (
         "06a03c0e5504175e23ed98e3e0b4767ac"
@@ -112,6 +113,8 @@ def download_data(
 
     Raises
     ------
+    ValueError
+        If a dataset fails SHA-256 checksum verification.
     OSError
         If a file cannot be downloaded or written successfully.
 
@@ -180,6 +183,8 @@ def load_data(
 
     Raises
     ------
+    ValueError
+        If a dataset fails SHA-256 checksum verification.
     FileNotFoundError
         If any of the required CSV files are missing.
 
