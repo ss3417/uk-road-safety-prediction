@@ -232,3 +232,6 @@ __marimo__/
 # Raw datasets downloaded from the Department for Transport - ignored since the files are too large
 data/raw/*.csv
 data/raw/*.xlsx
+
+# Generated fitted model artefacts
+results/*.joblib
