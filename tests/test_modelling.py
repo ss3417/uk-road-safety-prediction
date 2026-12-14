@@ -10,9 +10,11 @@ from road_safety.modelling import (
     RANDOM_STATE,
     build_baseline_model,
     build_glm_model,
+    build_lgbm_model,
     split_data,
 )
 from road_safety.preprocessing import PREDICTORS, TARGET
+from lightgbm import LGBMClassifier
 
 
 @pytest.fixture
@@ -223,6 +225,103 @@ def test_glm_model_clone() -> None:
     assert cloned_model is not model
     assert cloned_model.get_params()["estimator__C"] == 0.1
     assert cloned_model.get_params()["estimator__l1_ratio"] == 0.5
+
+    assert (
+        cloned_model.named_steps["estimator"]
+        is not model.named_steps["estimator"]
+    )
+
+
+def test_lgbm_model_structure() -> None:
+    """Check the structure of the LightGBM estimator pipeline."""
+    model = build_lgbm_model()
+
+    assert isinstance(model, Pipeline)
+    assert list(model.named_steps) == ["preprocessor", "estimator"]
+    assert isinstance(model.named_steps["preprocessor"], Pipeline)
+    assert isinstance(
+        model.named_steps["estimator"], LGBMClassifier
+    )
+
+
+@pytest.mark.parametrize(
+    "learning_rate, n_estimators, num_leaves, min_child_weight",
+    [
+        (0.01, 300, 15, 0.001),
+        (0.1, 100, 31, 1.0),
+        (0.2, 50, 63, 10.0),
+    ],
+)
+def test_lgbm_model_hyperparameters(
+    learning_rate: float,
+    n_estimators: int,
+    num_leaves: int,
+    min_child_weight: float,
+) -> None:
+    """Check that LightGBM hyperparameters are configured correctly."""
+    model = build_lgbm_model(
+        learning_rate=learning_rate,
+        n_estimators=n_estimators,
+        num_leaves=num_leaves,
+        min_child_weight=min_child_weight,
+    )
+
+    params = model.get_params()
+
+    assert params["estimator__learning_rate"] == learning_rate
+    assert params["estimator__n_estimators"] == n_estimators
+    assert params["estimator__num_leaves"] == num_leaves
+    assert params["estimator__min_child_weight"] == min_child_weight
+    assert params["estimator__objective"] == "binary"
+    assert params["estimator__boosting_type"] == "gbdt"
+    assert params["estimator__random_state"] == RANDOM_STATE
+    assert params["estimator__n_jobs"] == 4
+    assert params["estimator__verbosity"] == -1
+    assert params["estimator__deterministic"] is True
+    assert params["estimator__force_col_wise"] is True
+
+
+def test_lgbm_model_predictions(
+    prepared_data: pd.DataFrame,
+) -> None:
+    """Check that LightGBM produces valid class probabilities."""
+    X_train, X_val, y_train, _ = split_data(prepared_data)
+
+    model = build_lgbm_model()
+    model.fit(X_train, y_train)
+
+    probabilities = model.predict_proba(X_val)
+
+    assert probabilities.shape == (len(X_val), 2)
+    assert np.isfinite(probabilities).all()
+    assert (probabilities >= 0).all()
+    assert (probabilities <= 1).all()
+
+    np.testing.assert_allclose(
+        probabilities.sum(axis=1),
+        1.0,
+    )
+
+
+def test_lgbm_model_clone() -> None:
+    """Check that the LightGBM pipeline supports estimator cloning."""
+    model = build_lgbm_model(
+        learning_rate=0.05,
+        n_estimators=200,
+        num_leaves=63,
+        min_child_weight=1.0,
+    )
+
+    cloned_model = clone(model)
+
+    assert cloned_model is not model
+
+    params = cloned_model.get_params()
+
+    assert params["estimator__learning_rate"] == 0.05
+    assert params["estimator__n_estimators"] == 200
+    assert params["estimator__num_leaves"] == 63
+    assert params["estimator__min_child_weight"] == 1.0
 
     assert (
         cloned_model.named_steps["estimator"]

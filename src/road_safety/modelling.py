@@ -6,7 +6,11 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 
 from road_safety.preprocessing import PREDICTORS, TARGET
-from road_safety.feature_engineering import build_glm_preprocessor
+from road_safety.feature_engineering import (
+    build_glm_preprocessor,
+    build_lgbm_preprocessor,
+)
+from lightgbm import LGBMClassifier
 
 
 RANDOM_STATE = 42
@@ -103,6 +107,53 @@ def build_glm_model(
     return Pipeline(
         steps=[
             ("preprocessor", build_glm_preprocessor()),
+            ("estimator", estimator),
+        ]
+    )
+
+
+def build_lgbm_model(
+    learning_rate: float = 0.1,
+    n_estimators: int = 100,
+    num_leaves: int = 31,
+    min_child_weight: float = 0.001,
+) -> Pipeline:
+    """Construct a LightGBM classification pipeline.
+
+    Parameters
+    ----------
+    learning_rate : float, default=0.1
+        Shrinkage applied to each boosting iteration.
+    n_estimators : int, default=100
+        Number of boosting iterations.
+    num_leaves : int, default=31
+        Maximum number of leaves per tree.
+    min_child_weight : float, default=0.001
+        Minimum sum of Hessians required in a child node.
+
+    Returns
+    -------
+    Pipeline
+        Unfitted pipeline containing feature engineering
+        and a LightGBM classifier.
+    """
+    estimator = LGBMClassifier(
+        objective="binary",
+        boosting_type="gbdt",
+        learning_rate=learning_rate,
+        n_estimators=n_estimators,
+        num_leaves=num_leaves,
+        min_child_weight=min_child_weight,
+        random_state=RANDOM_STATE,
+        n_jobs=4,
+        verbosity=-1,
+        deterministic=True,
+        force_col_wise=True,
+    )
+
+    return Pipeline(
+        steps=[
+            ("preprocessor", build_lgbm_preprocessor()),
             ("estimator", estimator),
         ]
     )
