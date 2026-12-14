@@ -1,13 +1,12 @@
-import pandas as pd
-import numpy as np
+from time import perf_counter
 
-from road_safety.preprocessing import PREPARED_DATA_PATH
-from road_safety.modelling import split_data
-from road_safety.feature_engineering import (
-    build_glm_preprocessor,
-    build_lgbm_preprocessor,
+import pandas as pd
+
+from road_safety.modelling import (
+    build_glm_model,
+    split_data,
 )
-from scipy.sparse import issparse
+from road_safety.preprocessing import PREPARED_DATA_PATH
 
 
 def main() -> None:
@@ -44,37 +43,25 @@ def main() -> None:
 
     print("\nSample split validation passed.")
 
-    print("\nValidating GLM preprocessing...")
+    print("\nTraining initial GLM...")
 
-    glm_preprocessor = build_glm_preprocessor()
-    X_train_glm = glm_preprocessor.fit_transform(X_train)
-
-    print(f"GLM training dimensions: {X_train_glm.shape}")
-    print(f"Sparse matrix: {issparse(X_train_glm)}")
-
-    assert X_train_glm.shape[0] == len(X_train)
-    assert issparse(X_train_glm)
-    assert np.isfinite(X_train_glm.data).all()
-
-    density = X_train_glm.nnz / (
-        X_train_glm.shape[0] * X_train_glm.shape[1]
+    glm_model = build_glm_model(
+        C=1.0,
+        l1_ratio=0.5,
     )
 
-    print(f"Matrix density: {density:.2%}")
-    print("GLM preprocessing validation passed.")
+    start_time = perf_counter()
+    glm_model.fit(X_train, y_train)
+    elapsed_time = perf_counter() - start_time
 
-    print("\nValidating LightGBM preprocessing...")
+    print(f"GLM training time: {elapsed_time:.2f} seconds")
 
-    lgbm_preprocessor = build_lgbm_preprocessor()
-    X_train_lgbm = lgbm_preprocessor.fit_transform(X_train)
+    estimator = glm_model.named_steps["estimator"]
 
-    print(f"LightGBM training dimensions: {X_train_lgbm.shape}")
-
-    assert X_train_lgbm.shape[0] == len(X_train)
-    assert isinstance(X_train_lgbm, pd.DataFrame)
-    assert not X_train_lgbm.isna().any().any()
-
-    print("LightGBM preprocessing validation passed.")
+    print(f"Iterations: {estimator.n_iter_}")
+    print(f"Maximum iterations: {estimator.max_iter}")
+    print(f"Coefficient dimensions: {estimator.coef_.shape}")
+    print(f"Intercept: {estimator.intercept_}")
 
 
 if __name__ == "__main__":

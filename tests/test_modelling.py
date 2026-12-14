@@ -1,7 +1,17 @@
+import numpy as np
 import pandas as pd
 import pytest
+from sklearn.dummy import DummyClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+from sklearn.base import clone
 
-from road_safety.modelling import split_data
+from road_safety.modelling import (
+    RANDOM_STATE,
+    build_baseline_model,
+    build_glm_model,
+    split_data,
+)
 from road_safety.preprocessing import PREDICTORS, TARGET
 
 
@@ -88,8 +98,8 @@ def test_predictor_selection(
 
 def test_reproducibility(prepared_data: pd.DataFrame) -> None:
     """Verify that identical seeds produce identical splits."""
-    first = split_data(prepared_data, random_state=42)
-    second = split_data(prepared_data, random_state=42)
+    first = split_data(prepared_data, random_state=RANDOM_STATE)
+    second = split_data(prepared_data, random_state=RANDOM_STATE)
 
     for sample_a, sample_b in zip(first, second):
         assert sample_a.equals(sample_b)
@@ -120,3 +130,101 @@ def test_input_immutability(
     split_data(prepared_data)
 
     pd.testing.assert_frame_equal(prepared_data, original)
+
+
+def test_baseline_model_configuration() -> None:
+    """Check that the benchmark uses the class prior strategy."""
+    model = build_baseline_model()
+
+    assert isinstance(model, DummyClassifier)
+    assert model.strategy == "prior"
+
+
+def test_baseline_predicted_probabilities() -> None:
+    """Check that the benchmark predicts training class proportions."""
+    X = pd.DataFrame({"feature": [10, 20, 30, 40]})
+    y = pd.Series([0, 0, 0, 1])
+
+    model = build_baseline_model()
+    model.fit(X, y)
+
+    probabilities = model.predict_proba(X)
+    expected = np.tile([0.75, 0.25], (4, 1))
+
+    assert probabilities.shape == (4, 2)
+
+    np.testing.assert_allclose(probabilities, expected)
+    np.testing.assert_allclose(probabilities.sum(axis=1), 1.0)
+
+
+def test_glm_model_structure() -> None:
+    """Check the structure of the GLM estimator pipeline."""
+    model = build_glm_model()
+
+    assert isinstance(model, Pipeline)
+    assert list(model.named_steps) == ["preprocessor", "estimator"]
+    assert isinstance(model.named_steps["preprocessor"], Pipeline)
+    assert isinstance(
+        model.named_steps["estimator"], LogisticRegression
+    )
+
+
+@pytest.mark.parametrize(
+    "C, l1_ratio",
+    [
+        (0.01, 0.0),
+        (1.0, 0.5),
+        (10.0, 1.0),
+    ],
+)
+def test_glm_model_hyperparameters(
+    C: float,
+    l1_ratio: float,
+) -> None:
+    """Check that GLM hyperparameters are configured correctly."""
+    model = build_glm_model(C=C, l1_ratio=l1_ratio)
+    params = model.get_params()
+
+    assert params["estimator__C"] == C
+    assert params["estimator__l1_ratio"] == l1_ratio
+    assert params["estimator__solver"] == "saga"
+    assert params["estimator__random_state"] == RANDOM_STATE
+    assert params["estimator__max_iter"] == 1000
+    assert params["estimator__tol"] == 1e-4
+
+
+def test_glm_model_predictions(
+    prepared_data: pd.DataFrame,
+) -> None:
+    """Check that the GLM produces valid class probabilities."""
+    X_train, X_val, y_train, _ = split_data(prepared_data)
+
+    model = build_glm_model()
+    model.fit(X_train, y_train)
+
+    probabilities = model.predict_proba(X_val)
+
+    assert probabilities.shape == (len(X_val), 2)
+    assert np.isfinite(probabilities).all()
+    assert (probabilities >= 0).all()
+    assert (probabilities <= 1).all()
+
+    np.testing.assert_allclose(
+        probabilities.sum(axis=1),
+        1.0,
+    )
+
+
+def test_glm_model_clone() -> None:
+    """Check that the GLM pipeline supports estimator cloning."""
+    model = build_glm_model(C=0.1, l1_ratio=0.5)
+    cloned_model = clone(model)
+
+    assert cloned_model is not model
+    assert cloned_model.get_params()["estimator__C"] == 0.1
+    assert cloned_model.get_params()["estimator__l1_ratio"] == 0.5
+
+    assert (
+        cloned_model.named_steps["estimator"]
+        is not model.named_steps["estimator"]
+    )
