@@ -27,6 +27,7 @@ pre-commit = "*"
 flake8 = "*"
 mypy = "*"
 setuptools = "*"
+joblib = "*"
 
 # Editable installation of the local Python package
 [pypi-dependencies]

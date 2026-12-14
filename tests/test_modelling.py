@@ -7,14 +7,24 @@ from sklearn.pipeline import Pipeline
 from sklearn.base import clone
 
 from road_safety.modelling import (
+    LGBM_PARAM_DISTRIBUTIONS,
+    N_SPLITS,
     RANDOM_STATE,
     build_baseline_model,
+    build_cv_splitter,
     build_glm_model,
     build_lgbm_model,
+    evaluate_baseline_cv,
+    save_search_results,
     split_data,
+    tune_glm,
+    tune_lgbm,
 )
 from road_safety.preprocessing import PREDICTORS, TARGET
 from lightgbm import LGBMClassifier
+from pathlib import Path
+
+import joblib
 
 
 @pytest.fixture
@@ -326,4 +336,214 @@ def test_lgbm_model_clone() -> None:
     assert (
         cloned_model.named_steps["estimator"]
         is not model.named_steps["estimator"]
+    )
+
+
+def test_glm_search_and_save(
+    prepared_data: pd.DataFrame,
+    tmp_path: Path,
+) -> None:
+    """Verify GLM tuning and persistence on a small dataset."""
+    X_train, X_val, y_train, _ = split_data(prepared_data)
+
+    search = tune_glm(X_train, y_train)
+
+    assert len(search.cv_results_["params"]) == 12
+    assert np.isfinite(search.best_score_)
+    assert search.best_score_ <= 0
+
+    save_search_results(
+        search,
+        model_name="glm",
+        output_dir=tmp_path,
+    )
+
+    results_path = tmp_path / "glm_cv_results.csv"
+    model_path = tmp_path / "glm_model.joblib"
+
+    assert results_path.is_file()
+    assert model_path.is_file()
+
+    results = pd.read_csv(results_path)
+
+    assert len(results) == 12
+    assert results["rank_test_log_loss"].iloc[0] == 1
+
+    np.testing.assert_allclose(
+        results["mean_cv_deviance"],
+        2 * results["mean_cv_log_loss"],
+    )
+
+    loaded_model = joblib.load(model_path)
+
+    np.testing.assert_allclose(
+        loaded_model.predict_proba(X_val),
+        search.best_estimator_.predict_proba(X_val),
+    )
+
+
+def test_cv_splitter_configuration() -> None:
+    """Verify the default cross-validation configuration."""
+    splitter = build_cv_splitter()
+
+    assert splitter.n_splits == N_SPLITS
+    assert splitter.shuffle is True
+    assert splitter.random_state == RANDOM_STATE
+
+
+def test_cv_splitter_reproducibility(
+    prepared_data: pd.DataFrame,
+) -> None:
+    """Verify that identical seeds produce identical folds."""
+    X_train, _, y_train, _ = split_data(prepared_data)
+
+    first_splits = list(
+        build_cv_splitter().split(X_train, y_train)
+    )
+
+    second_splits = list(
+        build_cv_splitter().split(X_train, y_train)
+    )
+
+    for (train_a, val_a), (train_b, val_b) in zip(
+        first_splits, second_splits
+    ):
+        np.testing.assert_array_equal(train_a, train_b)
+        np.testing.assert_array_equal(val_a, val_b)
+
+
+def test_cv_splitter_sample_coverage(
+    prepared_data: pd.DataFrame,
+) -> None:
+    """Verify fold separation and complete sample coverage."""
+    X_train, _, y_train, _ = split_data(prepared_data)
+
+    validation_indices = []
+
+    for train_idx, val_idx in build_cv_splitter().split(
+        X_train, y_train
+    ):
+        assert np.intersect1d(train_idx, val_idx).size == 0
+
+        assert len(train_idx) + len(val_idx) == len(X_train)
+
+        validation_indices.extend(val_idx)
+
+    np.testing.assert_array_equal(
+        np.sort(validation_indices),
+        np.arange(len(X_train)),
+    )
+
+
+def test_cv_splitter_stratification(
+    prepared_data: pd.DataFrame,
+) -> None:
+    """Verify preservation of target proportions across folds."""
+    X_train, _, y_train, _ = split_data(prepared_data)
+
+    overall_proportion = y_train.mean()
+
+    for train_idx, val_idx in build_cv_splitter().split(
+        X_train, y_train
+    ):
+        assert y_train.iloc[train_idx].mean() == pytest.approx(
+            overall_proportion
+        )
+
+        assert y_train.iloc[val_idx].mean() == pytest.approx(
+            overall_proportion
+        )
+
+
+def test_evaluate_baseline_cv(
+    prepared_data: pd.DataFrame,
+) -> None:
+    """Verify benchmark cross-validation metrics."""
+    X_train, _, y_train, _ = split_data(prepared_data)
+
+    results = evaluate_baseline_cv(X_train, y_train)
+
+    assert results.shape == (N_SPLITS, 4)
+
+    assert list(results.columns) == [
+        "fold",
+        "log_loss",
+        "roc_auc",
+        "mean_deviance",
+    ]
+
+    np.testing.assert_array_equal(
+        results["fold"],
+        np.arange(1, N_SPLITS + 1),
+    )
+
+    proportion = y_train.mean()
+
+    expected_log_loss = -(
+        proportion * np.log(proportion)
+        + (1 - proportion) * np.log(1 - proportion)
+    )
+
+    np.testing.assert_allclose(
+        results["log_loss"],
+        expected_log_loss,
+    )
+
+    np.testing.assert_allclose(
+        results["roc_auc"],
+        0.5,
+    )
+
+    np.testing.assert_allclose(
+        results["mean_deviance"],
+        2 * results["log_loss"],
+    )
+
+
+def test_lgbm_search_and_save(
+    prepared_data: pd.DataFrame,
+    tmp_path: Path,
+) -> None:
+    """Verify LightGBM tuning and model persistence."""
+    X_train, X_val, y_train, _ = split_data(prepared_data)
+
+    search = tune_lgbm(X_train, y_train, n_iter=2)
+
+    assert len(search.cv_results_["params"]) == 2
+    assert np.isfinite(search.best_score_)
+    assert search.best_score_ <= 0
+
+    for params in search.cv_results_["params"]:
+        for name, value in params.items():
+            distribution = LGBM_PARAM_DISTRIBUTIONS[name]
+            assert isinstance(distribution, list)
+            assert value in distribution
+
+    save_search_results(
+        search,
+        model_name="lgbm",
+        output_dir=tmp_path,
+    )
+
+    results_path = tmp_path / "lgbm_cv_results.csv"
+    model_path = tmp_path / "lgbm_model.joblib"
+
+    assert results_path.is_file()
+    assert model_path.is_file()
+
+    results = pd.read_csv(results_path)
+
+    assert len(results) == 2
+    assert results["rank_test_log_loss"].iloc[0] == 1
+
+    np.testing.assert_allclose(
+        results["mean_cv_deviance"],
+        2 * results["mean_cv_log_loss"],
+    )
+
+    loaded_model = joblib.load(model_path)
+
+    np.testing.assert_allclose(
+        loaded_model.predict_proba(X_val),
+        search.best_estimator_.predict_proba(X_val),
     )
