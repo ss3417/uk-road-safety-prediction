@@ -4,6 +4,7 @@ import pandas as pd
 
 from road_safety.modelling import (
     build_glm_model,
+    build_lgbm_model,
     split_data,
 )
 from road_safety.preprocessing import PREPARED_DATA_PATH
@@ -56,12 +57,34 @@ def main() -> None:
 
     print(f"GLM training time: {elapsed_time:.2f} seconds")
 
-    estimator = glm_model.named_steps["estimator"]
+    glm_estimator = glm_model.named_steps["estimator"]
 
-    print(f"Iterations: {estimator.n_iter_}")
-    print(f"Maximum iterations: {estimator.max_iter}")
-    print(f"Coefficient dimensions: {estimator.coef_.shape}")
-    print(f"Intercept: {estimator.intercept_}")
+    print(f"Iterations: {glm_estimator.n_iter_}")
+    print(f"Maximum iterations: {glm_estimator.max_iter}")
+    print(f"Coefficient dimensions: {glm_estimator.coef_.shape}")
+    print(f"Intercept: {glm_estimator.intercept_}")
+
+    print("\nTraining initial LightGBM...")
+
+    lgbm_model = build_lgbm_model(
+        learning_rate=0.1,
+        n_estimators=100,
+        num_leaves=31,
+        min_child_weight=0.001,
+    )
+
+    start_time = perf_counter()
+    lgbm_model.fit(X_train, y_train)
+    elapsed_time = perf_counter() - start_time
+
+    print(f"LightGBM training time: {elapsed_time:.2f} seconds")
+
+    lgbm_estimator = lgbm_model.named_steps["estimator"]
+
+    print(f"Boosting iterations: {lgbm_estimator.n_estimators_}")
+    print(f"Number of features: {lgbm_estimator.n_features_in_}")
+    print(f"Number of trees: {lgbm_estimator.booster_.num_trees()}")
+    print(f"Feature names: {lgbm_estimator.feature_name_}")
 
 
 if __name__ == "__main__":
