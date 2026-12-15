@@ -1,4 +1,4 @@
-# Project metadata and supported operating systems
+# Project metadata
 [workspace]
 channels = ["conda-forge"]
 name = "uk-road-safety-prediction"
@@ -7,10 +7,33 @@ version = "0.1.0"
 
 # Reproducible commands for common project workflows
 [tasks]
+
+# Data acquisition
+download-data = "python -c 'from road_safety.data import download_data; download_data()'"
+
+# Testing and code quality
 test = "pytest"
+lint = "pre-commit run --all-files"
+
+# Model training and hyperparameter tuning
 train = "python model_training.py"
 train-glm = "python model_training.py --model glm"
 train-lgbm = "python model_training.py --model lgbm"
+
+# Model evaluation
+evaluate = "python model_evaluation.py"
+
+# Model interpretability
+importance = "python model_interpretability.py"
+pdp = "python model_partial_dependence.py"
+
+plot-interpretability = { cmd = "python plot_interpretability.py", depends-on = ["importance", "pdp"] }
+
+# Complete post-training analysis
+analyse = { depends-on = [
+    "evaluate",
+    "plot-interpretability",
+] }
 
 # Python interpreter and external package dependencies
 [dependencies]

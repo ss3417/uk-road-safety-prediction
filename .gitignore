@@ -235,3 +235,9 @@ data/raw/*.xlsx
 
 # Generated fitted model artefacts
 results/*.joblib
+
+# Incomplete data downloads
+data/raw/*.part
+
+# Microsoft Office temporary files
+~$*

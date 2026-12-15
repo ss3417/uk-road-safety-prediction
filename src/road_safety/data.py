@@ -1,5 +1,3 @@
-"""Functions for acquiring and loading raw road safety data."""
-
 import hashlib
 import shutil
 from pathlib import Path

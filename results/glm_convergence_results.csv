@@ -1,2 +1,0 @@
-original_max_iter,original_iterations,revised_max_iter,revised_iterations,original_log_loss,revised_log_loss,original_roc_auc,revised_roc_auc,mean_prediction_difference,max_prediction_difference,mean_coefficient_difference,max_coefficient_difference,refit_time_seconds
-1000,1000,5000,2013,0.5392225331899824,0.5392212933749184,0.6076668884204417,0.6076721054336163,6.991481989604453e-05,0.0208889532679159,0.010507249507965836,0.06274176590299711,187.4286246249685
