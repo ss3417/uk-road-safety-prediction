@@ -9,6 +9,8 @@ version = "0.1.0"
 [tasks]
 test = "pytest"
 train = "python model_training.py"
+train-glm = "python model_training.py --model glm"
+train-lgbm = "python model_training.py --model lgbm"
 
 # Python interpreter and external package dependencies
 [dependencies]

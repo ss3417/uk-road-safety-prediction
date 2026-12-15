@@ -359,3 +359,9 @@ Flake8 and mypy are automatically executed before each relevant Git commit once 
 The hook versions are pinned in `.pre-commit-config.yaml` to support reproducibility.
 
 Unit tests are executed separately using the Pixi test task described in the Testing section.
+
+## AI use statement 
+
+Throughout the project AI was used in several ways:
+- Copilot in VS code (GPT Luna) to explain flake8 and mypy errors that were raised
+- OpenAI's GPT-6.2 was used for syntax explanation, similar to StackOverflow
