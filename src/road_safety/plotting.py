@@ -3,6 +3,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import matplotlib.dates as mdates
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.ticker import PercentFormatter
@@ -297,6 +298,445 @@ def plot_calibration(
     if output_path is not None:
         output_path = Path(output_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(
+            output_path,
+            dpi=300,
+            bbox_inches="tight",
+        )
+
+    return fig, ax
+
+
+def plot_feature_importance(
+    importance_results: dict[str, pd.DataFrame],
+    output_path: Path | None = None,
+    reference_model: str = "LightGBM",
+) -> tuple[Figure, Axes]:
+    """Compare permutation feature importance across fitted models.
+
+    Parameters
+    ----------
+    importance_results : dict[str, pd.DataFrame]
+        Model names mapped to feature importance tables.
+        Each table must contain feature, importance_mean
+        and importance_std columns.
+    output_path : Path or None, default=None
+        Optional destination for saving the figure.
+    reference_model : str, default="LightGBM"
+        Model used to determine the predictor ordering.
+
+    Returns
+    -------
+    tuple[Figure, Axes]
+        Matplotlib figure and axes objects.
+
+    Raises
+    ------
+    ValueError
+        If results are empty, required columns are missing,
+        predictor names are duplicated, models contain
+        different predictors, importance statistics are
+        invalid or the reference model is absent.
+    """
+    if not importance_results:
+        raise ValueError("Importance results must not be empty.")
+
+    if reference_model not in importance_results:
+        raise ValueError("Reference model must be present.")
+
+    required_columns = {
+        "feature",
+        "importance_mean",
+        "importance_std",
+    }
+
+    for model_name, importance in importance_results.items():
+        if importance.empty:
+            raise ValueError(
+                f"Importance table for {model_name} is empty."
+            )
+
+        if not required_columns.issubset(importance.columns):
+            raise ValueError(
+                f"Missing importance columns for {model_name}."
+            )
+
+        if not importance["feature"].is_unique:
+            raise ValueError(
+                f"Duplicate predictors for {model_name}."
+            )
+
+        statistics = importance[
+            ["importance_mean", "importance_std"]
+        ].to_numpy(dtype=float)
+
+        if not np.isfinite(statistics).all():
+            raise ValueError(
+                f"Non-finite importance values for {model_name}."
+            )
+
+        if (importance["importance_std"] < 0).any():
+            raise ValueError(
+                f"Negative importance standard deviation "
+                f"for {model_name}."
+            )
+
+    feature_order = (
+        importance_results[reference_model]
+        .sort_values("importance_mean", ascending=False)
+        ["feature"]
+        .tolist()
+    )
+
+    for model_name, importance in importance_results.items():
+        if set(importance["feature"]) != set(feature_order):
+            raise ValueError(
+                f"Predictor mismatch for {model_name}."
+            )
+
+    labels = {
+        "latitude": "Latitude",
+        "longitude": "Longitude",
+        "date": "Date",
+        "time": "Time",
+        "speed_limit": "Speed limit",
+        "first_road_class": "First road class",
+        "second_road_class": "Second road class",
+        "light_conditions": "Light conditions",
+        "urban_or_rural_area": "Urban or rural area",
+    }
+
+    colours = {
+        "GLM": "tab:orange",
+        "LightGBM": "tab:green",
+    }
+
+    fig, ax = plt.subplots(figsize=(10, 7))
+
+    positions = np.arange(len(feature_order))
+    n_models = len(importance_results)
+    bar_height = 0.8 / n_models
+
+    for i, (model_name, importance) in enumerate(
+        importance_results.items()
+    ):
+        ordered = (
+            importance.set_index("feature")
+            .loc[feature_order]
+        )
+
+        offset = (
+            i - (n_models - 1) / 2
+        ) * bar_height
+
+        ax.barh(
+            positions + offset,
+            ordered["importance_mean"],
+            height=bar_height,
+            xerr=ordered["importance_std"],
+            color=colours.get(model_name),
+            capsize=3,
+            label=model_name,
+        )
+
+    ax.set_yticks(
+        positions,
+        labels=[
+            labels.get(feature, feature)
+            for feature in feature_order
+        ],
+    )
+
+    ax.invert_yaxis()
+
+    ax.axvline(
+        0,
+        color="grey",
+        linewidth=1,
+    )
+
+    ax.set(
+        title="Permutation feature importance by model",
+        xlabel="Mean increase in validation log loss",
+        ylabel="Predictor",
+    )
+
+    ax.grid(axis="x", alpha=0.2)
+    ax.set_axisbelow(True)
+    ax.legend()
+    ax.spines[["top", "right"]].set_visible(False)
+
+    fig.tight_layout()
+
+    if output_path is not None:
+        output_path = Path(output_path)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+
+        fig.savefig(
+            output_path,
+            dpi=300,
+            bbox_inches="tight",
+        )
+
+    return fig, ax
+
+
+def plot_partial_dependence(
+    results: pd.DataFrame,
+    feature: str,
+    output_path: Path | None = None,
+    axis_limits: tuple[float, float] = (0.15, 0.35),
+) -> tuple[Figure, Axes]:
+    """Compare partial dependence profiles for GLM and LightGBM.
+
+    Parameters
+    ----------
+    results : pd.DataFrame
+        Partial dependence results containing model, feature,
+        value and mean_prediction columns.
+    feature : str
+        Predictor to visualise.
+    output_path : Path or None, optional
+        Destination for the saved figure.
+    axis_limits : tuple of float, optional
+        Lower and upper probability limits.
+
+    Returns
+    -------
+    tuple[Figure, Axes]
+        Matplotlib figure and axes.
+    """
+    required_columns = {
+        "model",
+        "feature",
+        "value",
+        "mean_prediction",
+    }
+
+    if not required_columns.issubset(results.columns):
+        raise ValueError(
+            "Missing required partial dependence columns."
+        )
+
+    if results.empty:
+        raise ValueError("Results must not be empty.")
+
+    lower, upper = axis_limits
+
+    if not 0 <= lower < upper <= 1:
+        raise ValueError(
+            "Axis limits must satisfy 0 <= lower < upper <= 1."
+        )
+
+    feature_labels = {
+        "latitude": "Latitude (degrees north)",
+        "longitude": "Longitude (degrees)",
+        "date": "Collision date",
+        "speed_limit": "Speed limit (mph)",
+        "second_road_class": "Second road classification",
+    }
+
+    if feature not in feature_labels:
+        raise ValueError(f"Unsupported predictor: {feature}")
+
+    data = results.loc[
+        results["feature"] == feature
+    ].copy()
+
+    if data.empty:
+        raise ValueError(
+            f"No partial dependence results for {feature}."
+        )
+
+    models = ["GLM", "LightGBM"]
+
+    if set(data["model"]) != set(models):
+        raise ValueError(
+            "Results must contain GLM and LightGBM."
+        )
+
+    if data[["value", "mean_prediction"]].isna().any().any():
+        raise ValueError(
+            "Partial dependence results contain missing values."
+        )
+
+    data["mean_prediction"] = pd.to_numeric(
+        data["mean_prediction"],
+        errors="raise",
+    )
+
+    probabilities = data["mean_prediction"].to_numpy()
+
+    if not np.isfinite(probabilities).all():
+        raise ValueError("Predictions must be finite.")
+
+    if np.any((probabilities < 0) | (probabilities > 1)):
+        raise ValueError(
+            "Predictions must be between zero and one."
+        )
+
+    if feature == "date":
+        data["value"] = pd.to_datetime(
+            data["value"],
+            errors="raise",
+        )
+    else:
+        data["value"] = pd.to_numeric(
+            data["value"],
+            errors="raise",
+        )
+
+        if not np.isfinite(data["value"].to_numpy()).all():
+            raise ValueError("Grid values must be finite.")
+
+    if data["value"].isna().any():
+        raise ValueError("Grid values must not be missing.")
+
+    if data.duplicated(["model", "value"]).any():
+        raise ValueError(
+            "Duplicate grid values within a model."
+        )
+
+    profiles = {
+        model: data.loc[
+            data["model"] == model
+        ].sort_values("value")
+        for model in models
+    }
+
+    if not np.array_equal(
+        profiles["GLM"]["value"].to_numpy(),
+        profiles["LightGBM"]["value"].to_numpy(),
+    ):
+        raise ValueError(
+            "Both models must use identical grid values."
+        )
+
+    if probabilities.min() < lower or probabilities.max() > upper:
+        raise ValueError(
+            "Axis limits would exclude predictions."
+        )
+
+    colours = {
+        "GLM": "tab:orange",
+        "LightGBM": "tab:green",
+    }
+
+    fig, ax = plt.subplots(figsize=(10, 6))
+
+    if feature == "second_road_class":
+        road_labels = {
+            -1: "Missing",
+            0: "Not at junction",
+            1: "Motorway",
+            2: "A(M)",
+            3: "A road",
+            4: "B road",
+            5: "C road",
+            6: "Unclassified",
+            9: "Unknown",
+        }
+
+        values = profiles["GLM"]["value"].tolist()
+
+        positions = np.arange(len(values))
+        width = 0.36
+
+        for i, model in enumerate(models):
+            offset = (i - 0.5) * width
+
+            ax.bar(
+                positions + offset,
+                profiles[model]["mean_prediction"],
+                width=width,
+                label=model,
+                color=colours[model],
+            )
+
+        ax.set_xticks(positions)
+
+        ax.set_xticklabels(
+            [
+                road_labels.get(value, str(value))
+                for value in values
+            ],
+            rotation=30,
+            ha="right",
+        )
+
+    else:
+        for model in models:
+            profile = profiles[model]
+
+            if feature == "date":
+                ax.step(
+                    profile["value"],
+                    profile["mean_prediction"],
+                    where="post",
+                    label=model,
+                    color=colours[model],
+                    linewidth=2,
+                )
+
+            else:
+                ax.plot(
+                    profile["value"],
+                    profile["mean_prediction"],
+                    label=model,
+                    color=colours[model],
+                    linewidth=2,
+                    marker=(
+                        "o" if feature == "speed_limit"
+                        else None
+                    ),
+                )
+
+        if feature == "date":
+            ax.xaxis.set_major_locator(
+                mdates.YearLocator()
+            )
+
+            ax.xaxis.set_major_formatter(
+                mdates.DateFormatter("%Y")
+            )
+
+        elif feature == "speed_limit":
+            ax.set_xticks(
+                profiles["GLM"]["value"].to_numpy()
+            )
+
+    ax.set(
+        title=(
+            "Partial dependence: "
+            f"{feature.replace('_', ' ').capitalize()}"
+        ),
+        xlabel=feature_labels[feature],
+        ylabel="Mean predicted severity probability",
+    )
+
+    if feature == "second_road_class":
+        ax.set_ylim(0, upper)
+    else:
+        ax.set_ylim(lower, upper)
+
+    ax.yaxis.set_major_formatter(
+        PercentFormatter(xmax=1)
+    )
+
+    ax.grid(axis="y", alpha=0.25)
+    ax.set_axisbelow(True)
+    ax.legend()
+
+    fig.tight_layout()
+
+    if output_path is not None:
+        output_path = Path(output_path)
+
+        output_path.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
         fig.savefig(
             output_path,
             dpi=300,
