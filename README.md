@@ -6,16 +6,20 @@ This project investigates whether observable road, environmental and temporal ch
 
 The analysis uses publicly available STATS19 road safety data published by the UK Department for Transport (DfT), covering the period 2021–2025.
 
-## Research question
+### Research question
 
 To what extent can observable road, environmental and temporal characteristics predict the severity of road collisions in Great Britain, and what insights can these predictions provide for road safety policy?
 
 The prediction problem is formulated as a binary classification task:
 
-- 0: Slight collision.
-- 1: Serious or fatal collision.
+- **0:** Slight collision.
+- **1:** Serious or fatal collision.
 
-The project aims to compare the predictive performance and interpretability of a Generalised Linear Model (GLM) and a Light Gradient Boosting Machine (LightGBM).
+The project compares the predictive performance and interpretability of three models:
+
+- An unconditional probability benchmark.
+- A regularised Generalised Linear Model (GLM).
+- A Light Gradient Boosting Machine (LightGBM).
 
 The analysis is conditional on a recorded personal injury collision occurring. It does not estimate the unconditional probability of a collision or establish causal relationships between predictors and collision severity.
 
@@ -23,7 +27,7 @@ The analysis is conditional on a recorded personal injury collision occurring. I
 
 ### 1. Environment setup
 
-The project uses Pixi for dependency and environment management.
+The project uses Pixi for reproducible dependency and environment management.
 
 Install Pixi by following the instructions at:
 
@@ -32,27 +36,26 @@ https://pixi.sh/
 From the root directory of the repository, run:
 
 ```bash
-pixi install
+pixi install --locked
 ```
 
-This installs the required dependencies and the project's
-Python package in editable mode.
+This installs the required dependencies and the project's Python package in editable mode.
 
-The `pixi.lock` file records the resolved environment
-dependencies to support reproducibility.
+The `pixi.lock` file records the resolved environment dependencies, supporting reproducibility across the configured platforms.
 
-### 2. Download the raw data
+### 2. Obtain and verify the raw data
 
-Run the following command from the repository root:
+Run:
 
 ```bash
-pixi run python -c "from road_safety.data import download_data; download_data()"
+pixi run download-data
 ```
 
-This downloads the required datasets into `data/raw/` and
-verifies their SHA-256 checksums.
+If the original raw datasets are already present in `data/raw/`, their SHA-256 checksums are verified and the files are preserved.
 
-Existing valid files are preserved by default.
+If the files are absent, the command attempts to download them from the official DfT source.
+
+The original dataset snapshot should be used wherever possible because the DfT's rolling five-year download files may change following subsequent releases.
 
 ### 3. Run the unit tests
 
@@ -60,17 +63,97 @@ Existing valid files are preserved by default.
 pixi run test
 ```
 
+The test suite verifies the behaviour of the reusable data loading, preprocessing, feature engineering, modelling, evaluation and interpretability components.
+
 ### 4. Exploratory data analysis and data preparation
 
-Open `notebooks/eda_cleaning.ipynb` in VS Code.
+Open `notebooks/eda_cleaning.ipynb` in VS Code or another compatible Jupyter notebook interface.
 
 Select the Python interpreter associated with the project's Pixi environment as the Jupyter kernel.
 
 Restart the kernel and run all notebook cells sequentially.
 
-This reproduces the exploratory analysis, applies the data cleaning procedures and generates `data/prepared.parquet`.
+This reproduces the exploratory analysis, applies the data cleaning procedures and generates:
+
+```text
+data/prepared.parquet
+```
 
 The prepared dataset is validated by comparing the cleaned DataFrame with the reloaded Parquet file.
+
+### 5. Model training and hyperparameter tuning
+
+To train and tune both models:
+
+```bash
+pixi run train
+```
+
+Alternatively, train each model independently:
+
+```bash
+pixi run train-glm
+pixi run train-lgbm
+```
+
+The training workflow loads the prepared dataset, constructs the reproducible training and validation split, evaluates the benchmark and conducts cross-validated hyperparameter tuning.
+
+The best-performing specifications are automatically refitted on the complete training sample.
+
+Cross-validation results and fitted model artefacts are saved in `results/`.
+
+### 6. Model evaluation and interpretation
+
+After both models have been trained, run:
+
+```bash
+pixi run analyse
+```
+
+This executes the complete post-training analysis, including:
+
+- Held-out validation metrics.
+- Calibration analysis and visualisation.
+- Permutation feature importance.
+- Partial dependence calculations.
+- Comparative interpretation figures.
+
+The individual analytical stages can also be executed separately using the Pixi tasks documented below.
+
+### Reproduction using existing artefacts
+
+If the supplied `data/prepared.parquet` file is available, model training can be performed without rerunning the EDA notebook.
+
+If both fitted model artefacts are also available and correspond to the supplied dataset and model configuration, evaluation and interpretation can be reproduced without retraining:
+
+```bash
+pixi install --locked
+pixi run analyse
+```
+
+Only trusted fitted model artefacts should be loaded, as Joblib deserialisation can execute arbitrary code.
+
+For full end-to-end reproduction, follow all six stages above.
+
+## Available Pixi tasks
+
+| Command | Description |
+|---|---|
+| `pixi run download-data` | Download or verify the original raw datasets. |
+| `pixi run test` | Execute the complete unit test suite. |
+| `pixi run lint` | Execute the configured pre-commit checks. |
+| `pixi run train` | Train and tune both predictive models. |
+| `pixi run train-glm` | Train and tune the regularised GLM. |
+| `pixi run train-lgbm` | Train and tune LightGBM. |
+| `pixi run evaluate` | Generate validation metrics and calibration plots. |
+| `pixi run importance` | Calculate permutation feature importance. |
+| `pixi run pdp` | Calculate partial dependence. |
+| `pixi run plot-interpretability` | Calculate interpretation results and generate the corresponding figures. |
+| `pixi run analyse` | Execute the complete post-training evaluation and interpretation workflow. |
+
+The plotting task explicitly depends on the feature importance and partial dependence tasks, ensuring that the required results are generated before plotting.
+
+Training and post-training analysis are intentionally separated to avoid unnecessary repetition of computationally expensive hyperparameter searches.
 
 ## Data
 
@@ -83,34 +166,28 @@ https://www.gov.uk/government/statistical-data-sets/road-safety-open-data
 The project uses three related datasets covering 2021–2025.
 
 | Dataset | Observations | Variables |
-|---------|-------------:|----------:|
+|---|---:|---:|
 | Collisions | 513,801 | 44 |
 | Vehicles | 937,265 | 32 |
 | Casualties | 652,821 | 24 |
 
-The collision dataset contains collision-level information,
-including severity, location, road characteristics and
-environmental conditions.
+The collision dataset contains collision-level information, including severity, location, road characteristics and environmental conditions.
 
-The vehicle dataset contains information about vehicles and
-drivers involved in each collision.
+The vehicle dataset contains information about vehicles and drivers involved in each collision.
 
-The casualty dataset contains information about individuals
-injured or killed in each collision.
+The casualty dataset contains information about individuals injured or killed in each collision.
 
-The datasets are linked through the `collision_index`
-identifier.
+The datasets are linked through the `collision_index` identifier.
 
 The unit of analysis is an individual collision.
 
 All three datasets were acquired and investigated during the initial exploratory analysis. Following iterative refinement of the research question, the final prediction problem uses only collision-level predictors.
 
-Vehicle and casualty characteristics are excluded from the prepared modelling dataset to maintain the focus on observable road, environmental and temporal characteristics and reduce the risk of incorporating information arising from the collision itself.
+Vehicle and casualty characteristics are excluded to maintain the focus on observable road, environmental and temporal characteristics and reduce the risk of incorporating information arising from the collision itself.
 
 ### Manual data acquisition
 
-Alternatively, download the three datasets from the
-"Latest 5 years of data" section of the DfT website.
+Alternatively, download the three datasets from the "Latest 5 years of data" section of the DfT website.
 
 The direct download links are:
 
@@ -125,18 +202,17 @@ data/
 └── raw/
     ├── collisions.csv
     ├── vehicles.csv
-    └── casualties.csv
+    ├── casualties.csv
+    └── data_guide.xlsx
 ```
 
-The original CSV files are excluded from Git due to their size.
+The accompanying DfT data guide provides definitions and coding conventions for the variables. It is retained as reference documentation and is not required by the automated data-loading functions.
 
-The accompanying DfT data guide provides definitions and
-coding conventions for the variables.
+The original CSV files and Excel data guide are excluded from Git. They can be distributed separately from the version-controlled codebase or included in the coursework submission archive.
 
 ### Data loading
 
-The raw datasets are loaded using the `load_data()` function
-defined in `src/road_safety/data.py`.
+The raw datasets are loaded using the `load_data()` function defined in `src/road_safety/data.py`.
 
 ```python
 from road_safety.data import load_data
@@ -148,31 +224,25 @@ vehicles = datasets["vehicles"]
 casualties = datasets["casualties"]
 ```
 
-Collision identifiers and reference numbers are explicitly
-loaded as strings to preserve their original formatting,
-including leading zeros.
+Collision identifiers and reference numbers are explicitly loaded as strings to preserve their original formatting, including leading zeros.
 
-The loading function does not perform data cleaning, merging
-or feature engineering.
+The loading function does not perform data cleaning, merging or feature engineering.
 
 ### Data integrity and versioning
 
-SHA-256 checksums of the original datasets are recorded in
-`src/road_safety/data.py`.
+SHA-256 checksums of the original datasets are recorded in `src/road_safety/data.py`.
 
-Checksums are verified during both data acquisition and
-loading to prevent modified or incomplete datasets from being
-used silently.
+Checksums are verified during both data acquisition and loading to prevent modified or incomplete datasets from being used silently.
 
-The DfT provides rolling five-year datasets. Consequently,
-the contents of the source files may change following future
-releases or historical revisions.
+Downloads are initially written to temporary files and are only moved to their final destinations after successful checksum verification.
 
-Exact reproduction requires the original 2021–2025 dataset
-snapshot. Checksum verification detects changes but does not
-recover previous dataset versions.
+Existing valid files are preserved by default.
 
-## Exploratory Data Analysis and Data Preparation
+The DfT provides rolling five-year datasets. Consequently, the contents of the source files may change following future releases or historical revisions.
+
+Exact reproduction requires the original 2021–2025 dataset snapshot. Checksum verification detects changes but does not recover previous dataset versions.
+
+## Exploratory data analysis and data preparation
 
 Exploratory data analysis is conducted in `notebooks/eda_cleaning.ipynb`.
 
@@ -185,15 +255,7 @@ The notebook documents the iterative development of the prediction problem, incl
 - Investigation of reporting-related information and potential target leakage.
 - Feature selection and justification of data cleaning decisions.
 
-### Reproducing the prepared dataset
-
-1. Install the project environment using Pixi.
-2. Obtain the original datasets following the data acquisition instructions above.
-3. Open `notebooks/eda_cleaning.ipynb`.
-4. Select the Python kernel associated with the project's Pixi environment.
-5. Restart the kernel and run all cells sequentially.
-
-The notebook generates `data/prepared.parquet` using the reusable cleaning and saving functions implemented in `src/road_safety/preprocessing.py`.
+Reusable cleaning and saving functions are implemented separately in `src/road_safety/preprocessing.py`.
 
 ### Prepared dataset
 
@@ -207,15 +269,35 @@ The notebook generates `data/prepared.parquet` using the reusable cleaning and s
 | Target | `serious_or_fatal` |
 | Positive class | Serious or fatal collision |
 | Negative class | Slight collision |
+| Positive class observations | 124,348 |
+| Negative class observations | 389,397 |
 | Positive class proportion | 24.20% |
 | Explicit missing values | 0 |
 | File format | Apache Parquet |
 
+Observations with invalid speed limits or missing geographical coordinates are excluded.
+
 Recognised categorical codes representing missing, unknown or structurally distinct observations are preserved.
 
-The prepared dataset contains the cleaned predictors before model-specific feature engineering. Feature transformations are performed separately within the modelling workflow.
+The prepared dataset contains the cleaned predictors before model-specific feature engineering.
 
 A complete description of the prepared variables, categorical codes, cleaning decisions and dataset limitations is provided in [`data/prepared_data_guide.md`](data/prepared_data_guide.md).
+
+### Retained predictors
+
+| Predictor | Description |
+|---|---|
+| `date` | Collision date. |
+| `time` | Collision time. |
+| `latitude` | Geographical latitude. |
+| `longitude` | Geographical longitude. |
+| `speed_limit` | Posted speed limit. |
+| `first_road_class` | Classification of the first road. |
+| `second_road_class` | Classification of the second road. |
+| `light_conditions` | Recorded lighting conditions. |
+| `urban_or_rural_area` | Urban or rural classification. |
+
+The collision identifier is retained for observation identification but is excluded from the model predictors.
 
 ### Data validation
 
@@ -223,12 +305,237 @@ The preprocessing implementation validates the required schema, collision identi
 
 Parquet round-trip validation confirms that saving and reloading the prepared dataset preserves its values, schema and data types.
 
+## Feature engineering
+
+Feature engineering is implemented in `src/road_safety/feature_engineering.py`.
+
+Separate preprocessing pipelines are constructed for the GLM and LightGBM to accommodate their different modelling properties.
+
+### GLM preprocessing
+
+The GLM preprocessing pipeline includes:
+
+- Extraction of year, month, day of the week and hour from temporal variables.
+- Cyclical encoding of hour and month.
+- Standardisation and second-degree polynomial expansion of geographical coordinates.
+- One-hot encoding of categorical predictors.
+- Interaction features between speed limit and area classification, lighting conditions and area classification, and speed limit and first road classification.
+
+A custom scikit-learn-compatible `CyclicalEncoder` transformer is implemented to represent periodic temporal variables using sine and cosine transformations.
+
+The transformer supports the standard `fit` and `transform` interface and is covered by unit tests.
+
+### LightGBM preprocessing
+
+The LightGBM preprocessing pipeline includes:
+
+- Extraction of year, month, day of the week and hour.
+- Preservation of numerical geographical and speed-limit predictors.
+- Conversion of categorical predictors into pandas categorical data types for native categorical handling.
+
+LightGBM can learn nonlinear relationships and interactions through its tree-based structure. Consequently, the explicit polynomial and interaction transformations used for the GLM are not required.
+
+### Pipeline design
+
+Model-specific preprocessing and estimation are combined using scikit-learn pipelines.
+
+Learned preprocessing transformations are fitted within the cross-validation training folds rather than on the complete dataset before cross-validation.
+
+This reduces the risk of information leakage during model fitting and ensures that consistent transformations are applied during training and prediction.
+
+## Modelling methodology
+
+The modelling implementation is located in `src/road_safety/modelling.py`.
+
+The main training workflow is executed through `model_training.py`.
+
+### Training and validation split
+
+The prepared dataset is partitioned using a reproducible stratified random split.
+
+| Sample | Observations | Proportion |
+|---|---:|---:|
+| Training | 410,996 | 80% |
+| Validation | 102,749 | 20% |
+| Total | 513,745 | 100% |
+
+Stratification preserves approximately the same target class proportions in both samples.
+
+Hyperparameter selection is conducted using the training sample only.
+
+The held-out validation sample is used to assess the fitted models' predictive performance and interpretability.
+
+### Benchmark model
+
+A `DummyClassifier` using the prior strategy provides an unconditional probability benchmark.
+
+The predicted probability of a serious or fatal collision is the positive class proportion estimated from the relevant training sample.
+
+The benchmark establishes whether the predictive models provide improvements over a model without explanatory predictors.
+
+### Generalised Linear Model
+
+The GLM is implemented as regularised logistic regression with elastic net regularisation.
+
+The model uses the SAGA solver, a convergence tolerance of `1e-4` and a maximum of 5,000 iterations.
+
+Regularisation controls model complexity and allows the relative contributions of L1 and L2 penalties to be investigated.
+
+### LightGBM
+
+LightGBM is implemented as a gradient-boosted decision tree classifier with a binary classification objective.
+
+The model accommodates nonlinear relationships, interactions and heterogeneous numerical and categorical predictors.
+
+Native categorical handling is used for the relevant categorical features.
+
+### Hyperparameter tuning
+
+Both predictive models are tuned using five-fold stratified cross-validation with shuffled folds.
+
+Mean cross-validation log loss is the primary hyperparameter selection criterion. ROC AUC is recorded as a complementary measure of discrimination.
+
+The selected specification is automatically refitted on the complete training sample.
+
+#### GLM hyperparameter search
+
+The GLM uses exhaustive grid search.
+
+| Hyperparameter | Candidate values |
+|---|---|
+| `C` | 0.001, 0.01, 0.1, 1.0 |
+| `l1_ratio` | 0.0, 0.5, 1.0 |
+
+`C` represents inverse regularisation strength. Smaller values imply stronger regularisation.
+
+An `l1_ratio` of zero corresponds to L2 regularisation, one corresponds to L1 regularisation, and intermediate values combine both penalties.
+
+The search evaluates 12 parameter combinations across five folds, producing 60 cross-validation fits followed by the final refit.
+
+#### LightGBM hyperparameter search
+
+LightGBM uses randomised hyperparameter search.
+
+| Hyperparameter | Candidate values |
+|---|---|
+| `learning_rate` | 0.01, 0.025, 0.05, 0.1, 0.2 |
+| `n_estimators` | 100, 200, 400, 600, 800 |
+| `num_leaves` | 15, 31, 63, 127 |
+| `min_child_weight` | 0.001, 0.1, 1.0, 10.0, 50.0 |
+
+The search evaluates 50 randomly selected parameter combinations from 500 possible combinations.
+
+Five-fold cross-validation produces 250 cross-validation fits followed by the final refit.
+
+### Reproducibility controls
+
+The modelling workflow uses a fixed random seed of 42 for data splitting, cross-validation, stochastic estimation and randomised hyperparameter search where applicable.
+
+LightGBM uses deterministic training settings.
+
+The hyperparameter search executes with one outer search worker, while LightGBM uses four internal workers.
+
+Cross-validation results are retained to support comparison of candidate specifications, assessment of generalisation gaps and reproducibility of model selection.
+
+## Model evaluation
+
+Evaluation functions are implemented in `src/road_safety/evaluation.py`.
+
+The validation workflow is executed through `model_evaluation.py`.
+
+The benchmark, GLM and LightGBM are compared using the same held-out validation sample.
+
+### Evaluation metrics
+
+| Metric | Purpose | Preferred direction |
+|---|---|---|
+| Log loss | Accuracy of predicted probabilities. | Lower |
+| Mean deviance | Binomial predictive deviance. | Lower |
+| Brier score | Mean squared probability prediction error. | Lower |
+| ROC AUC | Discrimination between positive and negative outcomes. | Higher |
+| Normalised Gini | Ranking performance derived from ROC AUC. | Higher |
+| Mean prediction bias | Difference between mean predicted probability and observed outcome frequency. | Closer to zero |
+
+Log loss is the primary evaluation metric because the prediction problem focuses on estimating probabilities rather than assigning observations to classes using an arbitrary classification threshold.
+
+### Calibration
+
+Calibration is assessed by comparing mean predicted probabilities with observed serious or fatal collision proportions across quantile-based prediction groups.
+
+The predictive models are evaluated using up to ten groups. The constant-probability benchmark is represented by a single group.
+
+Both full-range and focused calibration plots are generated.
+
+The evaluation workflow saves numerical results to `results/` and calibration figures to `figures/`.
+
+## Model interpretability
+
+Reusable interpretability functions are implemented in `src/road_safety/interpretability.py`.
+
+### Permutation feature importance
+
+Permutation feature importance measures the deterioration in predictive performance when an original predictor is randomly permuted.
+
+Importance is measured as the mean increase in validation log loss across ten independent permutations.
+
+The standard deviation across permutations is retained as a measure of permutation variability.
+
+Importance is calculated for the nine original predictors rather than their individual transformed representations. This supports direct comparison between the GLM and LightGBM despite their different preprocessing pipelines.
+
+### Partial dependence
+
+Partial dependence is used to investigate how average predicted serious or fatal collision probabilities vary with selected predictors.
+
+The analysis considers the five most important predictors identified by LightGBM:
+
+- Latitude.
+- Longitude.
+- Date.
+- Speed limit.
+- Second road classification.
+
+Both models are evaluated using the same reference sample of 10,000 validation observations and common predictor grids.
+
+The reference sample is selected reproducibly using random seed 42.
+
+Continuous geographical grids are restricted to the central observed range, while categorical and discrete predictors are evaluated using observed values.
+
+Comparative partial dependence figures illustrate similarities and differences between the fitted models.
+
+Feature importance and partial dependence describe predictive model behaviour. They do not establish causal effects.
+
+## Generated outputs
+
+The project stores numerical results and fitted model artefacts in `results/`, with visualisations stored in `figures/`.
+
+Principal numerical outputs include:
+
+| Output | Description |
+|---|---|
+| `baseline_cv_results.csv` | Benchmark cross-validation performance. |
+| `glm_cv_results.csv` | GLM hyperparameter search results. |
+| `lightgbm_cv_results.csv` | LightGBM hyperparameter search results. |
+| `glm_model.joblib` | Fitted GLM pipeline. |
+| `lightgbm_model.joblib` | Fitted LightGBM pipeline. |
+| `validation_metrics.csv` | Comparative held-out validation metrics. |
+| `calibration_results.csv` | Predicted and observed probabilities by calibration group. |
+| `feature_importance.csv` | Comparative permutation feature importance. |
+| `partial_dependence.csv` | Comparative partial dependence estimates. |
+
+Fitted model artefacts are excluded from Git because they are generated outputs that can be reproduced through the training workflow.
+
+Numerical results and figures are retained to facilitate inspection of the completed analysis.
+
 ## Project structure
 
 ```text
 uk-road-safety-prediction/
 ├── data/
 │   ├── raw/
+│   │   ├── collisions.csv
+│   │   ├── vehicles.csv
+│   │   ├── casualties.csv
+│   │   └── data_guide.xlsx
 │   ├── prepared.parquet
 │   └── prepared_data_guide.md
 ├── figures/
@@ -243,14 +550,14 @@ uk-road-safety-prediction/
 │       ├── plotting.py
 │       ├── feature_engineering.py
 │       ├── modelling.py
-│       └── evaluation.py
+│       ├── evaluation.py
+│       └── interpretability.py
 ├── tests/
-│   ├── __init__.py
-│   ├── test_data.py
-│   ├── test_preprocessing.py
-│   ├── test_feature_engineering.py
-│   └── test_modelling.py
 ├── model_training.py
+├── model_evaluation.py
+├── model_interpretability.py
+├── model_partial_dependence.py
+├── plot_interpretability.py
 ├── pixi.toml
 ├── pixi.lock
 ├── pyproject.toml
@@ -260,10 +567,23 @@ uk-road-safety-prediction/
 └── README.md
 ```
 
+### Module responsibilities
+
+| Module | Responsibility |
+|---|---|
+| `data.py` | Raw data acquisition, loading and integrity verification. |
+| `preprocessing.py` | Data cleaning, validation and prepared dataset generation. |
+| `plotting.py` | Reusable visualisation functions. |
+| `feature_engineering.py` | Custom transformers and model-specific preprocessing pipelines. |
+| `modelling.py` | Data splitting, model construction, cross-validation and hyperparameter tuning. |
+| `evaluation.py` | Predictive performance metrics and calibration calculations. |
+| `interpretability.py` | Permutation feature importance and partial dependence calculations. |
+
+The root-level scripts orchestrate the analytical workflow, while reusable implementations are maintained within the installable Python package.
+
 ## Software environment
 
-The project uses Python 3.13 and the following principal
-libraries:
+The project uses Python 3.13 and the following principal libraries:
 
 - NumPy
 - pandas
@@ -273,54 +593,35 @@ libraries:
 - Seaborn
 - scikit-learn
 - LightGBM
+- Joblib
 - pytest
 
 Dependencies are managed through `pixi.toml` and `pixi.lock`.
 
-The project is configured as an installable Python package
-using `pyproject.toml`.
+The project is configured as an installable Python package using `pyproject.toml` and is installed in editable mode through Pixi.
+
+Project-relative paths are used to avoid dependencies on machine-specific absolute file locations.
 
 ## Testing
 
-Unit tests are located in the `tests/` directory and are implemented using pytest.
+Unit tests are located in `tests/` and are implemented using pytest.
 
-The test suite currently contains 60 passing test cases.
+The test suite contains 358 passing test cases at the latest completed test run.
 
-| Module | Test cases |
-|---|---:|
-| Data loading | 15 |
-| Data preprocessing | 45 |
-| Total | 60 |
+Tests cover the following components:
 
-### Data loading tests
+| Component | Principal areas of coverage |
+|---|---|
+| Data loading | File handling, identifier preservation, checksum verification and download behaviour. |
+| Data preprocessing | Schema validation, target construction, invalid observations, categorical codes and input immutability. |
+| Feature engineering | Temporal transformations, interaction features, cyclical encoding and preprocessing pipelines. |
+| Modelling | Reproducible splitting, model construction and modelling workflow behaviour. |
+| Evaluation | Predictive metrics, probability validation and calibration calculations. |
+| Interpretability | Permutation importance, partial dependence, predictor grids and interpretation plotting. |
 
-The data module tests cover:
+Synthetic datasets, temporary files and simulated network responses are used to support isolated testing without requiring the original raw datasets or live network requests.
 
-- Successful loading of raw datasets.
-- Preservation of identifier formatting.
-- Missing file handling.
-- Detection of modified datasets.
-- SHA-256 checksum verification.
-- Successful and unsuccessful downloads.
-- Preservation of existing files.
-- Removal of incomplete or invalid downloads.
-
-### Data preprocessing tests
-
-The preprocessing module tests cover:
-
-- Required columns and output schema.
-- Binary target construction.
-- Filtering of invalid observations.
-- Validation of geographical coordinates.
-- Validation of collision severity codes.
-- Temporal conversion and validation.
-- Validation and preservation of recognised categorical codes.
-- Missing and duplicate collision identifiers.
-- Preservation of identifier formatting.
-- Input DataFrame immutability.
-
-Synthetic datasets, temporary files and simulated network responses are used to ensure that the test suite is independent of the original datasets and internet availability.
+Parametrised tests are used where appropriate to investigate multiple input configurations and edge cases.
 
 Run the complete test suite using:
 
@@ -328,9 +629,9 @@ Run the complete test suite using:
 pixi run test
 ```
 
-## Code Quality and Pre-commit Hooks
+## Code quality and pre-commit hooks
 
-This project uses automated code quality checks to maintain consistent coding standards and improve reliability.
+The project uses automated code quality checks to maintain consistent coding standards and improve reliability.
 
 - **Flake8:** checks Python formatting and common programming errors.
 - **mypy:** performs static type checking.
@@ -340,7 +641,7 @@ The codebase uses modular functions, type annotations and docstrings to improve 
 
 ### Installing pre-commit hooks
 
-To install the Git pre-commit hooks:
+Within a Git working repository, install the pre-commit hooks using:
 
 ```bash
 pixi run pre-commit install
@@ -351,17 +652,57 @@ pixi run pre-commit install
 To run the configured hooks across all tracked files:
 
 ```bash
-pixi run pre-commit run --all-files
+pixi run lint
 ```
 
-Flake8 and mypy are automatically executed before each relevant Git commit once the hooks have been installed. If either check fails, the commit is blocked until the identified issues are resolved.
+Flake8 and mypy are automatically executed before relevant Git commits once the hooks have been installed.
 
 The hook versions are pinned in `.pre-commit-config.yaml` to support reproducibility.
 
-Unit tests are executed separately using the Pixi test task described in the Testing section.
+Unit tests are executed separately using the Pixi test task.
+
+## Computational requirements
+
+The dataset contains more than 500,000 collision observations.
+
+The GLM and LightGBM hyperparameter searches are computationally intensive because each candidate specification is evaluated across five cross-validation folds.
+
+The complete training workflow may require several hours, depending on hardware, solver convergence and available computational resources.
+
+Evaluation and interpretation are substantially less computationally expensive than model training.
+
+The project was developed on an Apple Silicon MacBook with 16 GB of RAM.
+
+The Pixi workspace is configured for macOS, Linux and Windows platforms. However, exact numerical results and execution times may vary across operating systems, hardware architectures and numerical library implementations.
+
+## Limitations
+
+The analysis is subject to several limitations:
+
+- The dataset contains recorded personal injury collisions rather than all collisions or all road journeys.
+- Predictions are conditional on a recorded collision occurring and do not estimate unconditional collision risk.
+- Reporting practices, recording systems and severity classifications may vary across police forces and over time.
+- Excluded predictors and unobserved factors may contain additional information relevant to collision severity.
+- Exploratory analysis was conducted before the training and validation split, so the validation sample was not completely isolated from exploratory feature selection decisions.
+- Random validation assesses predictive performance within the observed period rather than future-period or geographically independent generalisation.
+- Permutation feature importance can be affected by correlated predictors.
+- Partial dependence can evaluate predictor combinations that are uncommon or unrealistic in the observed data.
+- Predictive relationships should not be interpreted as causal estimates of road safety interventions.
+
+These limitations should be considered when interpreting the model results and their potential implications for road safety policy.
+
+## Data attribution
+
+Source: Department for Transport, Road Safety Open Data, STATS19 collision, vehicle and casualty records, 2021–2025.
+
+Official data source:
+
+https://www.gov.uk/government/statistical-data-sets/road-safety-open-data
+
+The original data and accompanying documentation remain attributable to the Department for Transport and are subject to the applicable government data licensing terms.
 
 ## AI use statement 
 
 Throughout the project AI was used in several ways:
 - Copilot in VS code (GPT Luna) to explain flake8 and mypy errors that were raised
-- OpenAI's GPT-6.2 was used for syntax explanation, similar to StackOverflow
+- OpenAI's GPT-6.2 was used for syntax explanation, similar to StackOverflow as well as to format this README markdown file.
