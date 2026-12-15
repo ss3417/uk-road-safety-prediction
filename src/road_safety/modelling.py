@@ -132,7 +132,7 @@ def build_glm_model(
         solver="saga",
         C=C,
         l1_ratio=l1_ratio,
-        max_iter=1000,
+        max_iter=5000,
         tol=1e-4,
         random_state=RANDOM_STATE,
     )

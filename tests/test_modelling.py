@@ -201,7 +201,7 @@ def test_glm_model_hyperparameters(
     assert params["estimator__l1_ratio"] == l1_ratio
     assert params["estimator__solver"] == "saga"
     assert params["estimator__random_state"] == RANDOM_STATE
-    assert params["estimator__max_iter"] == 1000
+    assert params["estimator__max_iter"] == 5000
     assert params["estimator__tol"] == 1e-4
 
 
