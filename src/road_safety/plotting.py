@@ -1,8 +1,11 @@
+from pathlib import Path
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from matplotlib.ticker import PercentFormatter
 
 
 def plot_target_distribution(
@@ -181,5 +184,123 @@ def plot_spatial_severity(
 
     ax.set_aspect(1.7)
     fig.tight_layout()
+
+    return fig, ax
+
+
+def plot_calibration(
+    calibration_results: dict[str, pd.DataFrame],
+    output_path: Path | None = None,
+    axis_limits: tuple[float, float] = (0.0, 1.0),
+) -> tuple[Figure, Axes]:
+    """Plot predicted versus observed probabilities.
+
+    Parameters
+    ----------
+    calibration_results : dict[str, pd.DataFrame]
+        Model names mapped to their calibration summary tables.
+        Each table must contain mean_predicted, mean_actual
+        and count columns.
+    output_path : Path or None, default=None
+        Optional destination for saving the figure.
+    axis_limits : tuple[float, float], default=(0.0, 1.0)
+        Common lower and upper probability limits for both axes.
+
+    Returns
+    -------
+    tuple[Figure, Axes]
+        Matplotlib figure and axes objects.
+
+    Raises
+    ------
+    ValueError
+        If no calibration results are supplied, a table is
+        empty or missing required columns, or axis limits
+        are invalid.
+    """
+    if not calibration_results:
+        raise ValueError("Calibration results must not be empty.")
+
+    lower, upper = axis_limits
+
+    if not 0 <= lower < upper <= 1:
+        raise ValueError(
+            "Axis limits must satisfy 0 <= lower < upper <= 1."
+        )
+
+    required_columns = {
+        "mean_predicted",
+        "mean_actual",
+        "count",
+    }
+
+    for model_name, calibration in calibration_results.items():
+        if calibration.empty:
+            raise ValueError(
+                f"Calibration table for {model_name} is empty."
+            )
+
+        if not required_columns.issubset(calibration.columns):
+            raise ValueError(
+                f"Missing calibration columns for {model_name}."
+            )
+
+    fig, ax = plt.subplots(figsize=(8, 7))
+
+    ax.plot(
+        [0, 1],
+        [0, 1],
+        linestyle="--",
+        color="grey",
+        linewidth=1.5,
+        label="Perfect calibration",
+    )
+
+    markers = {
+        "Benchmark": "D",
+        "GLM": "o",
+        "LightGBM": "s",
+    }
+
+    for model_name, calibration in calibration_results.items():
+        ordered = calibration.sort_values("mean_predicted")
+        single_point = len(ordered) == 1
+
+        ax.plot(
+            ordered["mean_predicted"],
+            ordered["mean_actual"],
+            marker=markers.get(model_name, "o"),
+            markersize=7 if single_point else 5,
+            linestyle="None" if single_point else "-",
+            linewidth=1.8,
+            zorder=5 if single_point else 3,
+            label=model_name,
+        )
+
+    ax.set(
+        title="Predicted versus observed collision severity",
+        xlabel="Mean predicted probability",
+        ylabel="Observed serious or fatal collision proportion",
+        xlim=axis_limits,
+        ylim=axis_limits,
+    )
+
+    ax.xaxis.set_major_formatter(PercentFormatter(xmax=1))
+    ax.yaxis.set_major_formatter(PercentFormatter(xmax=1))
+
+    ax.set_aspect("equal", adjustable="box")
+    ax.grid(alpha=0.2)
+    ax.legend()
+
+    fig.tight_layout()
+
+    if output_path is not None:
+        output_path = Path(output_path)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(
+            output_path,
+            dpi=300,
+            bbox_inches="tight",
+        )
 
     return fig, ax
