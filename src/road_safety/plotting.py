@@ -7,6 +7,8 @@ import matplotlib.dates as mdates
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.ticker import PercentFormatter
+from typing import Optional, Union, Tuple
+from os import PathLike
 
 
 def plot_target_distribution(
@@ -737,6 +739,328 @@ def plot_partial_dependence(
             exist_ok=True,
         )
 
+        fig.savefig(
+            output_path,
+            dpi=300,
+            bbox_inches="tight",
+        )
+
+    return fig, ax
+
+# While completing the report, an additional
+# plot of collision severity by speed limit and
+# area type made sense, so is written here
+
+
+def plot_severity_by_speed_and_area(
+    df: pd.DataFrame,
+    output_path: Optional[Union[str, PathLike]] = None,
+) -> Tuple[Figure, Axes]:
+    """Compare collision severity by speed limit and area type.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Collision data containing speed limit, area type and
+        binary collision severity.
+    output_path : str or PathLike, optional
+        Location at which to save the figure.
+
+    Returns
+    -------
+    tuple[Figure, Axes]
+        Matplotlib figure and axes.
+    """
+    required_columns = {
+        "speed_limit",
+        "urban_or_rural_area",
+        "serious_or_fatal",
+    }
+
+    if not required_columns.issubset(df.columns):
+        raise ValueError("Required columns are missing.")
+
+    if df.empty:
+        raise ValueError("Input data must not be empty.")
+
+    if not df["serious_or_fatal"].isin([0, 1]).all():
+        raise ValueError("Collision severity must be binary.")
+
+    plot_data = df.loc[
+        df["urban_or_rural_area"].isin([1, 2])
+    ].copy()
+
+    if plot_data.empty:
+        raise ValueError("No urban or rural observations found.")
+
+    summary = (
+        plot_data.groupby(
+            ["speed_limit", "urban_or_rural_area"]
+        )["serious_or_fatal"]
+        .mean()
+        .unstack()
+        .reindex(columns=[1, 2])
+        .sort_index()
+        .mul(100)
+    )
+
+    summary.columns = ["Urban", "Rural"]
+
+    fig, ax = plt.subplots(figsize=(10, 6))
+
+    summary.plot(
+        kind="bar",
+        ax=ax,
+        color=["#4477AA", "#EE9944"],
+        width=0.75,
+        rot=0,
+    )
+
+    ax.set(
+        title="Collision severity by speed limit and area type",
+        xlabel="Speed limit (mph)",
+        ylabel="Serious or fatal collisions (%)",
+    )
+
+    ax.set_ylim(bottom=0)
+    ax.legend(title="Area type")
+    ax.grid(axis="y", alpha=0.25)
+    ax.set_axisbelow(True)
+
+    fig.tight_layout()
+
+    if output_path is not None:
+        fig.savefig(
+            output_path,
+            dpi=300,
+            bbox_inches="tight",
+        )
+
+    return fig, ax
+
+# Again similar to above, another plot
+# regarding unkown variables made sense for the
+# report, so is included here
+
+
+def plot_severity_by_unknown_count(
+    df: pd.DataFrame,
+    unknown_categories: dict[str, int],
+    output_path: Optional[Union[str, PathLike]] = None,
+) -> Tuple[Figure, Axes]:
+    """Plot collision severity by number of encoded unknown values.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Collision data containing categorical predictors and
+        binary collision severity.
+    unknown_categories : dict[str, int]
+        Mapping of categorical variables to their unknown codes.
+    output_path : str or PathLike, optional
+        Location at which to save the figure.
+
+    Returns
+    -------
+    tuple[Figure, Axes]
+        Matplotlib figure and axes.
+    """
+    if not unknown_categories:
+        raise ValueError("Unknown categories must not be empty.")
+
+    required_columns = set(unknown_categories) | {
+        "serious_or_fatal"
+    }
+
+    if not required_columns.issubset(df.columns):
+        raise ValueError("Required columns are missing.")
+
+    if df.empty:
+        raise ValueError("Input data must not be empty.")
+
+    if not df["serious_or_fatal"].isin([0, 1]).all():
+        raise ValueError("Collision severity must be binary.")
+
+    unknown_indicators = pd.DataFrame({
+        feature: df[feature].eq(code)
+        for feature, code in unknown_categories.items()
+    })
+
+    unknown_count = unknown_indicators.sum(axis=1)
+
+    summary = (
+        df.assign(unknown_count=unknown_count)
+        .groupby("unknown_count")["serious_or_fatal"]
+        .mean()
+        .sort_index()
+        .mul(100)
+    )
+
+    fig, ax = plt.subplots(figsize=(10, 6))
+
+    bars = ax.bar(
+        summary.index,
+        summary.values,
+        color="#4477AA",
+        width=0.7,
+    )
+
+    ax.bar_label(
+        bars,
+        fmt="%.2f%%",
+        padding=4,
+    )
+
+    ax.set(
+        title="Collision severity by number of encoded unknown values",
+        xlabel="Number of encoded unknown values",
+        ylabel="Serious or fatal collisions (%)",
+    )
+
+    ax.set_xticks(summary.index)
+    ax.set_ylim(0, max(1.0, summary.max() * 1.15))
+    ax.grid(axis="y", alpha=0.25)
+    ax.set_axisbelow(True)
+
+    fig.tight_layout()
+
+    if output_path is not None:
+        fig.savefig(
+            output_path,
+            dpi=300,
+            bbox_inches="tight",
+        )
+
+    return fig, ax
+
+# LGBM and GLM training and CV log loss
+# plot for report
+
+
+def plot_hyperparameter_search(
+    results: pd.DataFrame,
+    benchmark_log_loss: float,
+    output_path: Optional[Union[str, PathLike]] = None,
+) -> Tuple[Figure, Axes]:
+    """Plot training and cross-validation loss across configurations.
+
+    Parameters
+    ----------
+    results : pd.DataFrame
+        Hyperparameter search results containing mean training
+        and cross-validation log loss.
+    benchmark_log_loss : float
+        Mean cross-validation log loss of the benchmark.
+    output_path : str or PathLike, optional
+        Destination of the saved figure.
+
+    Returns
+    -------
+    tuple[Figure, Axes]
+        Matplotlib figure and axes.
+    """
+    required_columns = {
+        "mean_train_log_loss",
+        "mean_cv_log_loss",
+    }
+
+    missing_columns = required_columns - set(results.columns)
+
+    if missing_columns:
+        raise ValueError(
+            f"Missing required columns: {sorted(missing_columns)}"
+        )
+
+    if results.empty:
+        raise ValueError("Search results must not be empty.")
+
+    losses = results[
+        ["mean_train_log_loss", "mean_cv_log_loss"]
+    ].to_numpy(dtype=float)
+
+    if not np.isfinite(losses).all():
+        raise ValueError("Log loss values must be finite.")
+
+    if (losses < 0).any():
+        raise ValueError("Log loss values must be non-negative.")
+
+    if not np.isfinite(benchmark_log_loss) or benchmark_log_loss < 0:
+        raise ValueError("Benchmark log loss must be finite and non-negative.")
+
+    # Identify the configuration with the lowest CV log loss.
+    best = results.iloc[
+        results["mean_cv_log_loss"].to_numpy().argmin()
+    ]
+
+    fig, ax = plt.subplots(figsize=(10, 7))
+
+    # Plot all evaluated configurations.
+    ax.scatter(
+        results["mean_train_log_loss"],
+        results["mean_cv_log_loss"],
+        color="#4477AA",
+        alpha=0.65,
+        s=45,
+        label="Evaluated configurations",
+    )
+
+    # Highlight the selected configuration.
+    ax.scatter(
+        best["mean_train_log_loss"],
+        best["mean_cv_log_loss"],
+        color="#228833",
+        marker="*",
+        s=220,
+        edgecolor="black",
+        linewidth=0.7,
+        zorder=5,
+        label="Selected configuration",
+    )
+
+    # Add benchmark reference.
+    ax.axhline(
+        benchmark_log_loss,
+        color="grey",
+        linestyle="--",
+        linewidth=1.5,
+        label="Benchmark CV log loss",
+    )
+
+    # Add equal training and CV loss reference.
+    lower = max(0, losses.min() - 0.005)
+    upper = max(losses.max(), benchmark_log_loss) + 0.005
+
+    ax.plot(
+        [lower, upper],
+        [lower, upper],
+        color="grey",
+        linestyle=":",
+        linewidth=1.2,
+        label="Equal training and CV loss",
+    )
+
+    ax.set(
+        title="LightGBM hyperparameter search",
+        xlabel="Mean training log loss",
+        ylabel="Mean cross-validation log loss",
+        xlim=(lower, upper),
+        ylim=(
+            max(
+                0,
+                results["mean_cv_log_loss"].min() - 0.003,
+            ),
+            max(
+                results["mean_cv_log_loss"].max(),
+                benchmark_log_loss,
+            ) + 0.003,
+        ),
+    )
+
+    ax.grid(alpha=0.2)
+    ax.legend()
+    fig.tight_layout()
+
+    if output_path is not None:
         fig.savefig(
             output_path,
             dpi=300,
