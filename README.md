@@ -8,7 +8,7 @@ The analysis uses publicly available STATS19 road safety data published by the U
 
 ### Research question
 
-To what extent can observable road, environmental and temporal characteristics predict the severity of road collisions in Great Britain, and what insights can these predictions provide for road safety policy?
+To what extent can observable road, geographical and temporal characteristics predict the severity of road collisions in Great Britain, and what insights can these predictions provide for road safety policy?
 
 The prediction problem is formulated as a binary classification task:
 
@@ -179,11 +179,9 @@ The casualty dataset contains information about individuals injured or killed in
 
 The datasets are linked through the `collision_index` identifier.
 
-The unit of analysis is an individual collision.
-
 All three datasets were acquired and investigated during the initial exploratory analysis. Following iterative refinement of the research question, the final prediction problem uses only collision-level predictors.
 
-Vehicle and casualty characteristics are excluded to maintain the focus on observable road, environmental and temporal characteristics and reduce the risk of incorporating information arising from the collision itself.
+Vehicle and casualty characteristics are excluded to maintain the focus on observable road, geographical and temporal characteristics and reduce the risk of incorporating information arising from the collision itself, corresponding to data leakage.
 
 ### Manual data acquisition
 
@@ -208,7 +206,7 @@ data/
 
 The accompanying DfT data guide provides definitions and coding conventions for the variables. It is retained as reference documentation and is not required by the automated data-loading functions.
 
-The original CSV files and Excel data guide are excluded from Git. They can be distributed separately from the version-controlled codebase or included in the coursework submission archive.
+The original CSV files and Excel data guide are excluded from Git due to their file size.
 
 ### Data loading
 
@@ -303,7 +301,7 @@ The collision identifier is retained for observation identification but is exclu
 
 The preprocessing implementation validates the required schema, collision identifiers, geographical coordinates, severity codes, temporal values and categorical codes.
 
-Parquet round-trip validation confirms that saving and reloading the prepared dataset preserves its values, schema and data types.
+Parquet round-trip validation confirms that saving and reloading the prepared dataset preserves its values, schema and data types, which can be seen in the EDA notebook.
 
 ## Feature engineering
 
@@ -359,7 +357,7 @@ The prepared dataset is partitioned using a reproducible stratified random split
 | Validation | 102,749 | 20% |
 | Total | 513,745 | 100% |
 
-Stratification preserves approximately the same target class proportions in both samples.
+Stratification preserves approximately the same target class proportions in both samples, since there is a class imbalance.
 
 Hyperparameter selection is conducted using the training sample only.
 
@@ -379,8 +377,6 @@ The GLM is implemented as regularised logistic regression with elastic net regul
 
 The model uses the SAGA solver, a convergence tolerance of `1e-4` and a maximum of 5,000 iterations.
 
-Regularisation controls model complexity and allows the relative contributions of L1 and L2 penalties to be investigated.
-
 ### LightGBM
 
 LightGBM is implemented as a gradient-boosted decision tree classifier with a binary classification objective.
@@ -393,7 +389,7 @@ Native categorical handling is used for the relevant categorical features.
 
 Both predictive models are tuned using five-fold stratified cross-validation with shuffled folds.
 
-Mean cross-validation log loss is the primary hyperparameter selection criterion. ROC AUC is recorded as a complementary measure of discrimination.
+Mean cross-validation log loss is the primary hyperparameter selection criterion. ROC-AUC is recorded as a complementary measure of discrimination. Other measures are introduced later for evaluation.
 
 The selected specification is automatically refitted on the complete training sample.
 
@@ -452,8 +448,8 @@ The benchmark, GLM and LightGBM are compared using the same held-out validation 
 | Log loss | Accuracy of predicted probabilities. | Lower |
 | Mean deviance | Binomial predictive deviance. | Lower |
 | Brier score | Mean squared probability prediction error. | Lower |
-| ROC AUC | Discrimination between positive and negative outcomes. | Higher |
-| Normalised Gini | Ranking performance derived from ROC AUC. | Higher |
+| ROC-AUC | Discrimination between positive and negative outcomes. | Higher |
+| Normalised Gini | Ranking performance derived from ROC-AUC. | Higher |
 | Mean prediction bias | Difference between mean predicted probability and observed outcome frequency. | Closer to zero |
 
 Log loss is the primary evaluation metric because the prediction problem focuses on estimating probabilities rather than assigning observations to classes using an arbitrary classification threshold.
@@ -514,72 +510,94 @@ Principal numerical outputs include:
 |---|---|
 | `baseline_cv_results.csv` | Benchmark cross-validation performance. |
 | `glm_cv_results.csv` | GLM hyperparameter search results. |
-| `lightgbm_cv_results.csv` | LightGBM hyperparameter search results. |
+| `lgbm_cv_results.csv` | LightGBM hyperparameter search results. |
 | `glm_model.joblib` | Fitted GLM pipeline. |
-| `lightgbm_model.joblib` | Fitted LightGBM pipeline. |
+| `lgbm_model.joblib` | Fitted LightGBM pipeline. |
 | `validation_metrics.csv` | Comparative held-out validation metrics. |
 | `calibration_results.csv` | Predicted and observed probabilities by calibration group. |
 | `feature_importance.csv` | Comparative permutation feature importance. |
 | `partial_dependence.csv` | Comparative partial dependence estimates. |
-
-Fitted model artefacts are excluded from Git because they are generated outputs that can be reproduced through the training workflow.
-
-Numerical results and figures are retained to facilitate inspection of the completed analysis.
+| `glm_feature_importance.csv` | GLM permutation feature importance. |
+| `lgbm_feature_importance.csv` | LightGBM permutation feature importance. |
 
 ## Project structure
 
 ```text
 uk-road-safety-prediction/
-├── data/
-│   ├── raw/
-│   │   ├── collisions.csv
-│   │   ├── vehicles.csv
-│   │   ├── casualties.csv
-│   │   └── data_guide.xlsx
-│   ├── prepared.parquet
-│   └── prepared_data_guide.md
-├── figures/
-├── notebooks/
-│   └── eda_cleaning.ipynb
-├── results/
-├── src/
-│   └── road_safety/
-│       ├── __init__.py
-│       ├── data.py
-│       ├── preprocessing.py
-│       ├── plotting.py
-│       ├── feature_engineering.py
-│       ├── modelling.py
-│       ├── evaluation.py
-│       └── interpretability.py
-├── tests/
-├── model_training.py
-├── model_evaluation.py
-├── model_interpretability.py
-├── model_partial_dependence.py
-├── plot_interpretability.py
-├── pixi.toml
-├── pixi.lock
-├── pyproject.toml
-├── .pre-commit-config.yaml
-├── .gitattributes
-├── .gitignore
-└── README.md
+│
+├── data/                                       # Raw and prepared datasets
+│   ├── raw/                                    # Original, unmodified DfT data
+│   │   ├── collisions.csv                      # Collision-level records
+│   │   ├── vehicles.csv                        # Vehicle-level records
+│   │   ├── casualties.csv                      # Casualty-level records
+│   │   └── data_guide.xlsx                     # Official DfT variable definitions
+│   ├── prepared_data_guide.md                  # Documentation of prepared variables
+│   └── prepared.parquet                        # Cleaned dataset used for modelling
+│
+├── figures/                                    # Generated analytical visualisations
+│   ├── feature_importance.png                  # Comparison of permutation importance
+│   ├── lgbm_hyperparameter_search.png          # Training and CV loss across configurations
+│   ├── model_calibration_zoomed.png            # Calibration plot with restricted axes
+│   ├── model_calibration.png                   # Full-range model calibration plot
+│   ├── partial_dependence_date.png             # Partial dependence of collision date
+│   ├── partial_dependence_latitude.png         # Partial dependence of latitude
+│   ├── partial_dependence_longitude.png        # Partial dependence of longitude
+│   ├── partial_dependence_second_road_class.png # Partial dependence of second road class
+│   ├── partial_dependence_speed_limit.png      # Partial dependence of speed limit
+│   ├── severity_by_speed_and_area.png          # Severity by speed limit and area type
+│   └── severity_by_unknown_count.png           # Severity by number of encoded unknowns
+│
+├── notebooks/                                  # Interactive data analysis
+│   └── eda_cleaning.ipynb                      # Exploratory analysis and data preparation
+│
+├── results/                                    # Fitted models and numerical results
+│   ├── baseline_cv_results.csv                 # Benchmark cross-validation results
+│   ├── calibration_results.csv                 # Predicted and observed severity rates
+│   ├── feature_importance.csv                  # Combined permutation importance results
+│   ├── glm_cv_results.csv                      # GLM hyperparameter search results
+│   ├── glm_feature_importance.csv              # GLM permutation importance results
+│   ├── glm_model.joblib                        # Optimal fitted GLM pipeline
+│   ├── lgbm_cv_results.csv                     # LightGBM hyperparameter search results
+│   ├── lgbm_model.joblib                       # Optimal fitted LightGBM pipeline
+│   ├── lightgbm_feature_importance.csv         # LightGBM permutation importance results
+│   ├── partial_dependence.csv                  # Partial dependence results for both models
+│   └── validation_metrics.csv                  # Held-out predictive performance
+│
+├── src/                                        # Modular source code
+│   └── road_safety/                            # Installable Python package
+│       ├── __init__.py                         # Package initialisation
+│       ├── data.py                             # Data downloading, loading and verification
+│       ├── evaluation.py                       # Predictive performance and calibration metrics
+│       ├── feature_engineering.py              # Feature transformations and custom encoder
+│       ├── interpretability.py                 # Permutation importance and partial dependence
+│       ├── modelling.py                        # Model construction, splitting and tuning
+│       ├── plotting.py                         # Reusable visualisation functions
+│       └── preprocessing.py                    # Data cleaning and predictor selection
+│
+├── tests/                                      # Automated unit tests
+│   ├── __init__.py                             # Test package initialisation
+│   ├── test_data.py                            # Tests for data loading and verification
+│   ├── test_evaluation.py                      # Tests for evaluation and calibration
+│   ├── test_feature_engineering.py             # Tests for transformations and custom encoder
+│   ├── test_interpretability.py                # Tests for model interpretation functions
+│   ├── test_modelling.py                       # Tests for modelling and tuning functions
+│   ├── test_plotting.py                        # Tests for visualisation functions
+│   └── test_preprocessing.py                   # Tests for cleaning and target construction
+│
+├── .gitattributes                              # Git file handling configuration
+├── .gitignore                                  # Files excluded from Git version control
+├── .pre-commit-config.yaml                     # Automated linting and type checking
+├── model_evaluation.py                         # Held-out model evaluation and calibration
+├── model_interpretability.py                   # Calculation of permutation feature importance
+├── model_partial_dependence.py                 # Calculation of partial dependence
+├── model_training.py                           # Model training and hyperparameter optimisation
+├── pixi.lock                                   # Locked dependencies for reproducibility
+├── pixi.toml                                   # Environment dependencies and executable tasks
+├── plot_interpretability.py                    # Generation of model interpretation figures
+├── plot_model_selection.py                     # Visualisation of hyperparameter search results
+├── pyproject.toml                              # Python package configuration
+└── README.md                                   # Project documentation and execution instructions
 ```
-
-### Module responsibilities
-
-| Module | Responsibility |
-|---|---|
-| `data.py` | Raw data acquisition, loading and integrity verification. |
-| `preprocessing.py` | Data cleaning, validation and prepared dataset generation. |
-| `plotting.py` | Reusable visualisation functions. |
-| `feature_engineering.py` | Custom transformers and model-specific preprocessing pipelines. |
-| `modelling.py` | Data splitting, model construction, cross-validation and hyperparameter tuning. |
-| `evaluation.py` | Predictive performance metrics and calibration calculations. |
-| `interpretability.py` | Permutation feature importance and partial dependence calculations. |
-
-The root-level scripts orchestrate the analytical workflow, while reusable implementations are maintained within the installable Python package.
 
 ## Software environment
 
@@ -605,8 +623,6 @@ Project-relative paths are used to avoid dependencies on machine-specific absolu
 ## Testing
 
 Unit tests are located in `tests/` and are implemented using pytest.
-
-The test suite contains 358 passing test cases at the latest completed test run.
 
 Tests cover the following components:
 
@@ -636,8 +652,6 @@ The project uses automated code quality checks to maintain consistent coding sta
 - **Flake8:** checks Python formatting and common programming errors.
 - **mypy:** performs static type checking.
 - **pytest:** tests the functional behaviour of the implementation.
-
-The codebase uses modular functions, type annotations and docstrings to improve readability, maintainability and reproducibility.
 
 ### Installing pre-commit hooks
 
@@ -704,5 +718,5 @@ The original data and accompanying documentation remain attributable to the Depa
 ## AI use statement 
 
 Throughout the project AI was used in several ways:
-- Copilot in VS code (GPT Luna) to explain flake8 and mypy errors that were raised
-- OpenAI's GPT-6.2 was used for syntax explanation, similar to StackOverflow as well as to format this README markdown file.
+- Copilot in VS code (GPT Luna) to explain and correct flake8 and mypy errors that were raised.
+- OpenAI's GPT-6.2 was used for syntax explanation, similar to StackOverflow as well as to format this README markdown file. In addition, it was used to compile images together (Figure 8 in the report), although the individual graphs can be produced through code in plot_interpretability.py.

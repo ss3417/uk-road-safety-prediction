@@ -16,6 +16,9 @@ from road_safety.plotting import (  # noqa: E402
     plot_calibration,
     plot_feature_importance,
     plot_partial_dependence,
+    plot_severity_by_speed_and_area,
+    plot_severity_by_unknown_count,
+    plot_hyperparameter_search,
 )
 
 
@@ -1037,3 +1040,381 @@ def test_partial_dependence_plot_immutability(
 
     finally:
         plt.close(fig)
+
+# Again the following tests correspond to the
+# additional function written in plotting for the
+# report
+
+
+def test_plot_severity_by_speed_and_area_values():
+    df = pd.DataFrame({
+        "speed_limit": [20, 20, 20, 20, 30, 30, 30, 30],
+        "urban_or_rural_area": [1, 1, 2, 2, 1, 1, 2, 2],
+        "serious_or_fatal": [0, 0, 1, 0, 1, 0, 1, 1],
+    })
+
+    fig, ax = plot_severity_by_speed_and_area(df)
+
+    try:
+        urban = [bar.get_height() for bar in ax.containers[0]]
+        rural = [bar.get_height() for bar in ax.containers[1]]
+
+        assert urban == pytest.approx([0, 50])
+        assert rural == pytest.approx([50, 100])
+    finally:
+        plt.close(fig)
+
+
+def test_plot_severity_by_speed_and_area_excludes_unknown():
+    df = pd.DataFrame({
+        "speed_limit": [20, 20, 20],
+        "urban_or_rural_area": [1, 2, 3],
+        "serious_or_fatal": [0, 1, 1],
+    })
+
+    fig, ax = plot_severity_by_speed_and_area(df)
+
+    try:
+        assert len(ax.containers) == 2
+        assert len(ax.patches) == 2
+    finally:
+        plt.close(fig)
+
+
+@pytest.mark.parametrize(
+    "df, error_message",
+    [
+        (
+            pd.DataFrame({"speed_limit": [20]}),
+            "Required columns are missing",
+        ),
+        (
+            pd.DataFrame(columns=[
+                "speed_limit",
+                "urban_or_rural_area",
+                "serious_or_fatal",
+            ]),
+            "Input data must not be empty",
+        ),
+        (
+            pd.DataFrame({
+                "speed_limit": [20],
+                "urban_or_rural_area": [1],
+                "serious_or_fatal": [2],
+            }),
+            "Collision severity must be binary",
+        ),
+        (
+            pd.DataFrame({
+                "speed_limit": [20],
+                "urban_or_rural_area": [3],
+                "serious_or_fatal": [1],
+            }),
+            "No urban or rural observations found",
+        ),
+    ],
+)
+def test_plot_severity_by_speed_and_area_invalid(
+    df, error_message
+):
+    with pytest.raises(ValueError, match=error_message):
+        plot_severity_by_speed_and_area(df)
+
+
+def test_plot_severity_by_speed_and_area_save(tmp_path):
+    df = pd.DataFrame({
+        "speed_limit": [20, 20],
+        "urban_or_rural_area": [1, 2],
+        "serious_or_fatal": [0, 1],
+    })
+
+    output_path = tmp_path / "severity_speed_area.png"
+
+    fig, _ = plot_severity_by_speed_and_area(
+        df, output_path=output_path
+    )
+
+    try:
+        assert output_path.is_file()
+        assert output_path.stat().st_size > 0
+    finally:
+        plt.close(fig)
+
+
+def test_plot_severity_by_unknown_count_values():
+    df = pd.DataFrame({
+        "road_type": [1, 1, 9, 1, 9, 9],
+        "weather_conditions": [1, 1, 1, 9, 9, 9],
+        "serious_or_fatal": [1, 1, 1, 0, 0, 0],
+    })
+
+    unknown_categories = {
+        "road_type": 9,
+        "weather_conditions": 9,
+    }
+
+    fig, ax = plot_severity_by_unknown_count(
+        df, unknown_categories
+    )
+
+    try:
+        heights = [bar.get_height() for bar in ax.patches]
+
+        assert heights == pytest.approx([100, 50, 0])
+        assert list(ax.get_xticks()) == [0, 1, 2]
+    finally:
+        plt.close(fig)
+
+
+@pytest.mark.parametrize(
+    "df, unknown_categories, error_message",
+    [
+        (
+            pd.DataFrame({
+                "serious_or_fatal": [1],
+            }),
+            {},
+            "Unknown categories must not be empty",
+        ),
+        (
+            pd.DataFrame({
+                "serious_or_fatal": [1],
+            }),
+            {"road_type": 9},
+            "Required columns are missing",
+        ),
+        (
+            pd.DataFrame(columns=[
+                "road_type",
+                "serious_or_fatal",
+            ]),
+            {"road_type": 9},
+            "Input data must not be empty",
+        ),
+        (
+            pd.DataFrame({
+                "road_type": [9],
+                "serious_or_fatal": [2],
+            }),
+            {"road_type": 9},
+            "Collision severity must be binary",
+        ),
+    ],
+)
+def test_plot_severity_by_unknown_count_invalid(
+    df, unknown_categories, error_message
+):
+    with pytest.raises(ValueError, match=error_message):
+        plot_severity_by_unknown_count(
+            df, unknown_categories
+        )
+
+
+def test_plot_severity_by_unknown_count_no_mutation():
+    df = pd.DataFrame({
+        "road_type": [1, 9],
+        "serious_or_fatal": [1, 0],
+    })
+
+    original = df.copy(deep=True)
+
+    fig, _ = plot_severity_by_unknown_count(
+        df, {"road_type": 9}
+    )
+
+    try:
+        pd.testing.assert_frame_equal(df, original)
+    finally:
+        plt.close(fig)
+
+
+def test_plot_severity_by_unknown_count_save(tmp_path):
+    df = pd.DataFrame({
+        "road_type": [1, 9],
+        "serious_or_fatal": [1, 0],
+    })
+
+    output_path = tmp_path / "severity_unknown_count.png"
+
+    fig, _ = plot_severity_by_unknown_count(
+        df,
+        {"road_type": 9},
+        output_path=output_path,
+    )
+
+    try:
+        assert output_path.is_file()
+        assert output_path.stat().st_size > 0
+    finally:
+        plt.close(fig)
+
+
+@pytest.fixture
+def hyperparameter_results() -> pd.DataFrame:
+    """Construct illustrative hyperparameter search results."""
+    return pd.DataFrame({
+        "mean_train_log_loss": [0.40, 0.52, 0.54],
+        "mean_cv_log_loss": [0.55, 0.53, 0.54],
+    })
+
+
+def test_plot_hyperparameter_search_values(
+    hyperparameter_results,
+):
+    """Check that all evaluated configurations are plotted."""
+    fig, ax = plot_hyperparameter_search(
+        hyperparameter_results,
+        benchmark_log_loss=0.553,
+    )
+
+    expected = hyperparameter_results[
+        ["mean_train_log_loss", "mean_cv_log_loss"]
+    ].to_numpy()
+
+    np.testing.assert_allclose(
+        ax.collections[0].get_offsets(),
+        expected,
+    )
+
+    plt.close(fig)
+
+
+def test_plot_hyperparameter_search_best(
+    hyperparameter_results,
+):
+    """Check that selection is based on CV rather than training loss."""
+    fig, ax = plot_hyperparameter_search(
+        hyperparameter_results,
+        benchmark_log_loss=0.553,
+    )
+
+    np.testing.assert_allclose(
+        ax.collections[1].get_offsets(),
+        [[0.52, 0.53]],
+    )
+
+    plt.close(fig)
+
+
+def test_plot_hyperparameter_search_reference_lines(
+    hyperparameter_results,
+):
+    """Check benchmark and equality reference lines."""
+    fig, ax = plot_hyperparameter_search(
+        hyperparameter_results,
+        benchmark_log_loss=0.553,
+    )
+
+    np.testing.assert_allclose(
+        ax.lines[0].get_ydata(),
+        [0.553, 0.553],
+    )
+
+    np.testing.assert_allclose(
+        ax.lines[1].get_xdata(),
+        ax.lines[1].get_ydata(),
+    )
+
+    plt.close(fig)
+
+
+@pytest.mark.parametrize(
+    "column",
+    ["mean_train_log_loss", "mean_cv_log_loss"],
+)
+def test_plot_hyperparameter_search_missing_columns(
+    hyperparameter_results,
+    column,
+):
+    """Reject results with missing required columns."""
+    results = hyperparameter_results.drop(columns=[column])
+
+    with pytest.raises(ValueError, match="Missing required columns"):
+        plot_hyperparameter_search(results, 0.553)
+
+
+def test_plot_hyperparameter_search_empty(
+    hyperparameter_results,
+):
+    """Reject empty search results."""
+    results = hyperparameter_results.iloc[:0]
+
+    with pytest.raises(ValueError, match="must not be empty"):
+        plot_hyperparameter_search(results, 0.553)
+
+
+@pytest.mark.parametrize(
+    "invalid_value",
+    [np.nan, np.inf, -np.inf, -0.1],
+)
+@pytest.mark.parametrize(
+    "column",
+    ["mean_train_log_loss", "mean_cv_log_loss"],
+)
+def test_plot_hyperparameter_search_invalid_loss(
+    hyperparameter_results,
+    invalid_value,
+    column,
+):
+    """Reject non-finite or negative loss values."""
+    hyperparameter_results.loc[0, column] = invalid_value
+
+    with pytest.raises(ValueError, match="Log loss values"):
+        plot_hyperparameter_search(
+            hyperparameter_results,
+            0.553,
+        )
+
+
+@pytest.mark.parametrize(
+    "benchmark",
+    [np.nan, np.inf, -np.inf, -0.1],
+)
+def test_plot_hyperparameter_search_invalid_benchmark(
+    hyperparameter_results,
+    benchmark,
+):
+    """Reject invalid benchmark loss values."""
+    with pytest.raises(ValueError, match="Benchmark log loss"):
+        plot_hyperparameter_search(
+            hyperparameter_results,
+            benchmark,
+        )
+
+
+def test_plot_hyperparameter_search_non_mutation(
+    hyperparameter_results,
+):
+    """Check that the original results remain unchanged."""
+    original = hyperparameter_results.copy(deep=True)
+
+    fig, _ = plot_hyperparameter_search(
+        hyperparameter_results,
+        0.553,
+    )
+
+    pd.testing.assert_frame_equal(
+        hyperparameter_results,
+        original,
+    )
+
+    plt.close(fig)
+
+
+def test_plot_hyperparameter_search_save(
+    hyperparameter_results,
+    tmp_path,
+):
+    """Check that the figure is saved successfully."""
+    output_path = tmp_path / "hyperparameter_search.png"
+
+    fig, _ = plot_hyperparameter_search(
+        hyperparameter_results,
+        benchmark_log_loss=0.553,
+        output_path=output_path,
+    )
+
+    assert output_path.exists()
+    assert output_path.stat().st_size > 0
+
+    plt.close(fig)
