@@ -718,5 +718,6 @@ The original data and accompanying documentation remain attributable to the Depa
 ## AI use statement 
 
 Throughout the project AI was used in several ways:
-- Copilot in VS code (GPT Luna) to explain and correct flake8 and mypy errors that were raised.
-- OpenAI's GPT-6.2 was used for syntax explanation, similar to StackOverflow as well as to format this README markdown file. In addition, it was used to compile images together (Figure 8 in the report), although the individual graphs can be produced through code in plot_interpretability.py.
+- Copilot in VS code was used to explain and correct flake8 and mypy errors that were raised.
+- OpenAI's GPT-6.2 was used through the project with some help writing functions, in line with the Q&A session's instructions. 
+- In addition, it was used to compile images together (Figure 8 in the report), although the individual graphs can be produced through plot_interpretability.
