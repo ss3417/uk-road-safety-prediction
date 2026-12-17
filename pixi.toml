@@ -1,3 +1,4 @@
+
 # Project metadata
 [workspace]
 channels = ["conda-forge"]
@@ -23,15 +24,19 @@ train-lgbm = "python model_training.py --model lgbm"
 # Model evaluation
 evaluate = "python model_evaluation.py"
 
+# Model selection visualisation
+plot-model-selection = "python plot_model_selection.py"
+
 # Model interpretability
 importance = "python model_interpretability.py"
-pdp = "python model_partial_dependence.py"
 
-plot-interpretability = { cmd = "python plot_interpretability.py", depends-on = ["importance", "pdp"] }
+pdp = { cmd = "python model_partial_dependence.py", depends-on = ["evaluate", "importance"] }
+
+plot-interpretability = { cmd = "python plot_interpretability.py", depends-on = ["pdp"] }
 
 # Complete post-training analysis
 analyse = { depends-on = [
-    "evaluate",
+    "plot-model-selection",
     "plot-interpretability",
 ] }
 
