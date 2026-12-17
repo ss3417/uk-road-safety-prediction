@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from road_safety import data
+import road_safety.data as data
 
 
 @pytest.fixture

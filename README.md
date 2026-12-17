@@ -2,7 +2,7 @@
 
 ## Project overview
 
-This project investigates whether observable road, environmental and temporal characteristics can predict the severity of recorded personal injury collisions in Great Britain.
+This project investigates whether observable road, geographical and temporal characteristics can predict the severity of recorded personal injury collisions in Great Britain.
 
 The analysis uses publicly available STATS19 road safety data published by the UK Department for Transport (DfT), covering the period 2021–2025.
 
