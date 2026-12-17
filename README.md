@@ -719,5 +719,5 @@ The original data and accompanying documentation remain attributable to the Depa
 
 Throughout the project AI was used in several ways:
 - Copilot in VS code was used to explain and correct flake8 and mypy errors that were raised.
-- OpenAI's GPT-6.2 was used through the project with some help writing functions, in line with the Q&A session's instructions. 
+- OpenAI's GPT-6.2 was used through the project with some help writing functions, in line with the Q&A session's instructions. In particular, writing SHA-256 checksum functions and the corresponding tests were done mostly with GPT-6.2.
 - In addition, it was used to compile images together (Figure 8 in the report), although the individual graphs can be produced through plot_interpretability.

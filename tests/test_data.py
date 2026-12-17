@@ -1,5 +1,3 @@
-"""Unit tests for raw data acquisition and loading."""
-
 import hashlib
 import io
 from pathlib import Path
