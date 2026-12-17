@@ -2,7 +2,7 @@
 
 ## Project overview
 
-This project investigates whether observable road, environmental and temporal characteristics can predict the severity of recorded personal injury collisions in Great Britain.
+This project investigates whether observable road, geographical and temporal characteristics can predict the severity of recorded personal injury collisions in Great Britain.
 
 The analysis uses publicly available STATS19 road safety data published by the UK Department for Transport (DfT), covering the period 2021–2025.
 
@@ -17,7 +17,7 @@ The prediction problem is formulated as a binary classification task:
 
 The project compares the predictive performance and interpretability of three models:
 
-- An unconditional probability benchmark.
+- An intercept-only probability benchmark.
 - A regularised Generalised Linear Model (GLM).
 - A Light Gradient Boosting Machine (LightGBM).
 
@@ -83,6 +83,8 @@ The prepared dataset is validated by comparing the cleaned DataFrame with the re
 
 ### 5. Model training and hyperparameter tuning
 
+Scikit-learn uses negative log loss during hyperparameter optimisation because its search procedures maximise scoring functions. Reported mean log loss values are expressed as positive losses, whereas individual fold scores retain scikit-learn's negative scoring convention.
+
 To train and tune both models:
 
 ```bash
@@ -147,11 +149,14 @@ For full end-to-end reproduction, follow all six stages above.
 | `pixi run train-lgbm` | Train and tune LightGBM. |
 | `pixi run evaluate` | Generate validation metrics and calibration plots. |
 | `pixi run importance` | Calculate permutation feature importance. |
-| `pixi run pdp` | Calculate partial dependence. |
-| `pixi run plot-interpretability` | Calculate interpretation results and generate the corresponding figures. |
-| `pixi run analyse` | Execute the complete post-training evaluation and interpretation workflow. |
+| `pixi run plot-model-selection` | Generate the LightGBM hyperparameter search visualisation using saved cross-validation results. |
+| `pixi run pdp` | Generate prerequisite evaluation and importance results before calculating partial dependence. |
+| `pixi run plot-interpretability` | Generate interpretation results and corresponding figures. |
+| `pixi run analyse` | Execute the complete post-training evaluation, interpretation and model selection visualisation workflow. |
 
-The plotting task explicitly depends on the feature importance and partial dependence tasks, ensuring that the required results are generated before plotting.
+Task dependencies ensure that validation metrics and permutation feature importance are generated before partial dependence is calculated. The interpretation plotting task subsequently generates the corresponding figures.
+
+The model selection visualisation uses the saved cross-validation results. Training and post-training analysis are intentionally separated to avoid unnecessary repetition of computationally expensive hyperparameter searches.
 
 Training and post-training analysis are intentionally separated to avoid unnecessary repetition of computationally expensive hyperparameter searches.
 
@@ -365,7 +370,7 @@ The held-out validation sample is used to assess the fitted models' predictive p
 
 ### Benchmark model
 
-A `DummyClassifier` using the prior strategy provides an unconditional probability benchmark.
+A `DummyClassifier` using the prior strategy provides an intercept-only probability benchmark.
 
 The predicted probability of a serious or fatal collision is the positive class proportion estimated from the relevant training sample.
 
@@ -518,7 +523,7 @@ Principal numerical outputs include:
 | `feature_importance.csv` | Comparative permutation feature importance. |
 | `partial_dependence.csv` | Comparative partial dependence estimates. |
 | `glm_feature_importance.csv` | GLM permutation feature importance. |
-| `lgbm_feature_importance.csv` | LightGBM permutation feature importance. |
+| `lightgbm_feature_importance.csv` | LightGBM permutation feature importance. |
 
 ## Project structure
 
@@ -715,9 +720,34 @@ https://www.gov.uk/government/statistical-data-sets/road-safety-open-data
 
 The original data and accompanying documentation remain attributable to the Department for Transport and are subject to the applicable government data licensing terms.
 
-## AI use statement 
+## Independent reproducibility audit
 
-Throughout the project AI was used in several ways:
-- Copilot in VS code was used to explain and correct flake8 and mypy errors that were raised.
-- OpenAI's GPT-6.2 was used through the project with some help writing functions, in line with the Q&A session's instructions. In particular, writing SHA-256 checksum functions and the corresponding tests were done mostly with GPT-6.2.
-- In addition, it was used to compile images together (Figure 8 in the report), although the individual graphs can be produced through plot_interpretability.
+An independent reproducibility audit was conducted using a separate copy of the project on macOS (Apple Silicon). The existing Python environment, prepared dataset and downstream analytical outputs were excluded from the audit copy.
+
+The environment was reconstructed using `pixi install --locked`, and the documented execution workflow was followed without modifying the source code.
+
+| Verification | Result |
+|---|---|
+| Locked environment reconstruction | Successful |
+| Editable package installation and module imports | Successful |
+| Unit tests | 392 passed, no failures or warnings |
+| Raw dataset loading | All three datasets matched expected dimensions |
+| EDA notebook execution | Successful |
+| Prepared dataset reproduction | Exact DataFrame equality across 513,745 observations and 11 variables |
+| Post-training analytical workflow | Successful |
+| Numerical output reproduction | All six regenerated CSV datasets matched the original results exactly |
+| Figure regeneration | All 11 expected figures generated, with no missing or additional files |
+
+Exact numerical equality was verified using `pandas.testing.assert_frame_equal` with `check_exact=True`.
+
+The audit retained the original fitted model artefacts and cross-validation results to avoid repeating computationally expensive hyperparameter searches. Consequently, it verifies independent environment reconstruction, data preparation and post-training analytical reproducibility, rather than independent model estimation.
+
+Figure reproduction was verified by comparing the generated filenames and file counts, rather than pixel-level equality. Execution on other configured operating systems was not independently tested.
+
+## AI use statement
+
+Generative AI tools were used during the development of this project in the following ways:
+
+- GitHub Copilot in Visual Studio Code was used to explain and assist in resolving Flake8 and mypy errors.
+- OpenAI's GPT-6.2 was used to assist with the development of Python functions and corresponding unit tests, particularly the implementation of SHA-256 checksum verification and its associated tests.
+- GPT-6.2 was also used to combine the individual partial dependence plots into Figure 8 of the report. The underlying plots can be reproduced independently using the project's plotting scripts.
