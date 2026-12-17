@@ -119,6 +119,7 @@ This executes the complete post-training analysis, including:
 - Permutation feature importance.
 - Partial dependence calculations.
 - Comparative interpretation figures.
+- LightGBM hyperparameter search visualisation.
 
 The individual analytical stages can also be executed separately using the Pixi tasks documented below.
 
@@ -126,7 +127,7 @@ The individual analytical stages can also be executed separately using the Pixi 
 
 If the supplied `data/prepared.parquet` file is available, model training can be performed without rerunning the EDA notebook.
 
-If both fitted model artefacts are also available and correspond to the supplied dataset and model configuration, evaluation and interpretation can be reproduced without retraining:
+If the fitted model artefacts and saved cross-validation results are also available and correspond to the supplied dataset and model configuration, the complete post-training analysis can be reproduced without retraining:
 
 ```bash
 pixi install --locked
@@ -157,8 +158,6 @@ For full end-to-end reproduction, follow all six stages above.
 Task dependencies ensure that validation metrics and permutation feature importance are generated before partial dependence is calculated. The interpretation plotting task subsequently generates the corresponding figures.
 
 The model selection visualisation uses the saved cross-validation results. Training and post-training analysis are intentionally separated to avoid unnecessary repetition of computationally expensive hyperparameter searches.
-
-Training and post-training analysis are intentionally separated to avoid unnecessary repetition of computationally expensive hyperparameter searches.
 
 ## Data
 
@@ -211,7 +210,7 @@ data/
 
 The accompanying DfT data guide provides definitions and coding conventions for the variables. It is retained as reference documentation and is not required by the automated data-loading functions.
 
-The original CSV files and Excel data guide are excluded from Git due to their file size.
+The original CSV files and Excel data guide are excluded from Git due to their file size but are included in the submitted project archive to preserve their original dataset snapshot.
 
 ### Data loading
 
@@ -499,13 +498,15 @@ Both models are evaluated using the same reference sample of 10,000 validation o
 
 The reference sample is selected reproducibly using random seed 42.
 
-Continuous geographical grids are restricted to the central observed range, while categorical and discrete predictors are evaluated using observed values.
+Predictor grids are constructed using the complete validation sample. Latitude and longitude are evaluated at 50 equally spaced values between their respective fifth and 95th percentiles. Collision dates are evaluated at every seventh distinct observed date, while speed limit and second road classification are evaluated at all observed values.
 
 Comparative partial dependence figures illustrate similarities and differences between the fitted models.
 
 Feature importance and partial dependence describe predictive model behaviour. They do not establish causal effects.
 
 ## Generated outputs
+
+Fitted model artefacts are excluded from Git but included in the submitted project archive to enable reproduction of the post-training analysis without retraining.
 
 The project stores numerical results and fitted model artefacts in `results/`, with visualisations stored in `figures/`.
 
@@ -668,6 +669,8 @@ pixi run pre-commit install
 
 ### Running code quality checks
 
+The pre-commit workflow requires a Git working repository. Environment installation, unit testing and analytical workflows do not require Git metadata.
+
 To run the configured hooks across all tracked files:
 
 ```bash
@@ -693,6 +696,32 @@ Evaluation and interpretation are substantially less computationally expensive t
 The project was developed on an Apple Silicon MacBook with 16 GB of RAM.
 
 The Pixi workspace is configured for macOS, Linux and Windows platforms. However, exact numerical results and execution times may vary across operating systems, hardware architectures and numerical library implementations.
+
+## Independent reproducibility audit
+
+An independent reproducibility audit was conducted using a separate copy of the project on macOS (Apple Silicon). The existing Python environment, prepared dataset and downstream analytical outputs were excluded from the audit copy.
+
+The environment was reconstructed using `pixi install --locked`, and the documented execution workflow was followed without modifying the source code.
+
+| Verification | Result |
+|---|---|
+| Locked environment reconstruction | Successful |
+| Editable package installation and module imports | Successful |
+| Unit tests | 392 passed, no failures or warnings |
+| Raw dataset integrity and loading | All three datasets passed SHA-256 verification and matched expected dimensions |
+| EDA notebook execution | Successful |
+| Prepared dataset reproduction | Exact DataFrame equality across 513,745 observations and 11 variables |
+| Post-training analytical workflow | Successful |
+| Numerical output reproduction | All six regenerated CSV datasets matched the original results exactly |
+| Figure regeneration | All 11 expected figures generated, with no missing or additional files |
+
+Exact numerical equality was verified using `pandas.testing.assert_frame_equal` with `check_exact=True`.
+
+The audit retained the original fitted model artefacts and cross-validation results to avoid repeating computationally expensive hyperparameter searches. Consequently, it verifies independent environment reconstruction, data preparation and post-training analytical reproducibility, rather than independent model estimation.
+
+Figure reproduction was verified by comparing the generated filenames and file counts, rather than pixel-level equality. Execution on other configured operating systems was not independently tested.
+
+Fresh downloads from the DfT website were not independently tested during the audit.
 
 ## Limitations
 
@@ -720,34 +749,10 @@ https://www.gov.uk/government/statistical-data-sets/road-safety-open-data
 
 The original data and accompanying documentation remain attributable to the Department for Transport and are subject to the applicable government data licensing terms.
 
-## Independent reproducibility audit
-
-An independent reproducibility audit was conducted using a separate copy of the project on macOS (Apple Silicon). The existing Python environment, prepared dataset and downstream analytical outputs were excluded from the audit copy.
-
-The environment was reconstructed using `pixi install --locked`, and the documented execution workflow was followed without modifying the source code.
-
-| Verification | Result |
-|---|---|
-| Locked environment reconstruction | Successful |
-| Editable package installation and module imports | Successful |
-| Unit tests | 392 passed, no failures or warnings |
-| Raw dataset loading | All three datasets matched expected dimensions |
-| EDA notebook execution | Successful |
-| Prepared dataset reproduction | Exact DataFrame equality across 513,745 observations and 11 variables |
-| Post-training analytical workflow | Successful |
-| Numerical output reproduction | All six regenerated CSV datasets matched the original results exactly |
-| Figure regeneration | All 11 expected figures generated, with no missing or additional files |
-
-Exact numerical equality was verified using `pandas.testing.assert_frame_equal` with `check_exact=True`.
-
-The audit retained the original fitted model artefacts and cross-validation results to avoid repeating computationally expensive hyperparameter searches. Consequently, it verifies independent environment reconstruction, data preparation and post-training analytical reproducibility, rather than independent model estimation.
-
-Figure reproduction was verified by comparing the generated filenames and file counts, rather than pixel-level equality. Execution on other configured operating systems was not independently tested.
-
 ## AI use statement
 
 Generative AI tools were used during the development of this project in the following ways:
 
-- GitHub Copilot in Visual Studio Code was used to explain and assist in resolving Flake8 and mypy errors.
-- OpenAI's GPT-6.2 was used to assist with the development of Python functions and corresponding unit tests, particularly the implementation of SHA-256 checksum verification and its associated tests.
+- Copilot in Visual Studio Code was used to explain and assist in resolving Flake8 and mypy errors.
+- OpenAI's GPT-6.2 was used to assist with the development of Python functions and corresponding unit tests, particularly the implementation of SHA-256 checksum verification and its associated tests. It also assisted with the formatting of this README markdown file.
 - GPT-6.2 was also used to combine the individual partial dependence plots into Figure 8 of the report. The underlying plots can be reproduced independently using the project's plotting scripts.
