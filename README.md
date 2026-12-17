@@ -755,4 +755,3 @@ Generative AI tools were used during the development of this project in the foll
 
 - Copilot in Visual Studio Code was used to explain and assist in resolving Flake8 and mypy errors.
 - OpenAI's GPT-6.2 was used to assist with the development of Python functions and corresponding unit tests, particularly the implementation of SHA-256 checksum verification and its associated tests. It also assisted with the formatting of this README markdown file.
-- GPT-6.2 was also used to combine the individual partial dependence plots into Figure 8 of the report. The underlying plots can be reproduced independently using the project's plotting scripts.
